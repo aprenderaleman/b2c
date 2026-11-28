@@ -283,6 +283,12 @@ def _handle_whatsapp_message(payload: dict[str, Any]) -> None:
     push_name = data.get("pushName") or ""
     log.info("WA msg: jid=%r sender=%r fromMe=%r push=%r",
              remote_jid, sender_pn, key.get("fromMe"), push_name)
+    # Diag LID (2026-11-28): qué trae realmente el payload cuando el JID
+    # es @lid, para saber de dónde sacar el número real.
+    if remote_jid.endswith("@lid") and not key.get("fromMe"):
+        log.info("WA lid-diag: key_keys=%s data_keys=%s alt=%r sender_top=%r",
+                 sorted(key.keys()), sorted(k for k in data.keys() if k != "message"),
+                 key.get("remoteJidAlt"), payload.get("sender"))
 
     if key.get("fromMe"):
         return  # ignore our own outbound echoes
