@@ -93,6 +93,21 @@ export async function GET(req: Request) {
     probes.push({ label: "ds_shapeC_delete",      method: "DELETE" as never, path: `/chat/deleteSession/${encodeURIComponent(inst)}`, body: { number: digits } });
     probes.push({ label: "ds_shapeD_message_ds",  method: "POST", path: `/message/deleteSession/${encodeURIComponent(inst)}`, body: { number: digits } });
   }
+  if (mode === "webhook-find") {
+    probes.push({ label: "webhook_find", method: "GET", path: `/webhook/find/${encodeURIComponent(inst)}` });
+  }
+  if (mode === "endpoints") {
+    probes.push({ label: "root", method: "GET", path: `/` });
+    probes.push({ label: "manager", method: "GET", path: `/manager` });
+  }
+  if (mode === "chat-list-endpoints") {
+    // Explore what's available under /chat
+    probes.push({ label: "findChats_POST", method: "POST", path: `/chat/findChats/${encodeURIComponent(inst)}`, body: {} });
+    probes.push({ label: "findContacts_POST", method: "POST", path: `/chat/findContacts/${encodeURIComponent(inst)}`, body: {} });
+    probes.push({ label: "fetchStatus_GET", method: "GET", path: `/chat/fetchStatus/${encodeURIComponent(inst)}` });
+    probes.push({ label: "whatsappNumbers_POST", method: "POST", path: `/chat/whatsappNumbers/${encodeURIComponent(inst)}`, body: { numbers: ["491234567890"] } });
+    probes.push({ label: "sendPresence_POST", method: "POST", path: `/chat/sendPresence/${encodeURIComponent(inst)}`, body: { number: "491234567890", presence: "available" } });
+  }
 
   const results = [];
   for (const p of probes) results.push(await probe(evoUrl, evoKey, p));
