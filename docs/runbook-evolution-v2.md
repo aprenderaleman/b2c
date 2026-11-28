@@ -127,6 +127,14 @@ Criterios para dar por buena v2 (48 h):
 - Sin reconexiones de la instancia (`connectionState` = `open` estable;
   `CONNECTION_UPDATE` sin `close`).
 
+
+### Canario automático (desde 2026-11-28 20:30)
+
+Cron `wa-v2-canary` (08/12/16/20 Berlín) envía un mensaje corto a
+`system_config.wa_v2_canary_numbers` por v6b y marca `stuck_at` + crea
+notificación admin si un envío previo no tiene `DELIVERY_ACK` en 10 min.
+Apagar: `wa_v2_canary_enabled=false`. Filas: `wa_delivery_tracking.kind='f3_canary'`.
+
 ## F4 — Cutover (lo hago yo; sin redeploy)
 
 ```sql
