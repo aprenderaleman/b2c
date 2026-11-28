@@ -34,7 +34,7 @@ export const dynamic = "force-dynamic";
 // min. Default nuevo: DNS interno de Docker (aa_evolution y aa_evolution2
 // están en la red whatsapp_b2c_internal junto a agents_webhook).
 const INTERNAL_WEBHOOK_URL = process.env.EVOLUTION_WEBHOOK_INTERNAL_URL
-  ?? "http://agents_webhook:8000/webhook/whatsapp";
+  ?? "http://agents.internal:8000/webhook/whatsapp";
 const EVENTS = ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "CONNECTION_UPDATE", "QRCODE_UPDATED"];
 
 function authorised(req: Request): boolean {
@@ -90,7 +90,7 @@ async function run(req: Request) {
   // Cualquier URL interna (DNS Docker o IP privada 10.x) se acepta como
   // buena: Evolution v1.8 rechaza el nombre DNS y necesita la IP, v2 usa
   // el nombre. No la pisamos entre sí (2026-11-28).
-  const isInternal = (u: string | null) => !!u && /^http:\/\/(agents_webhook|10\.\d+\.\d+\.\d+)(:\d+)?\/webhook\/whatsapp$/.test(u);
+  const isInternal = (u: string | null) => !!u && /^http:\/\/(agents\.internal|agents_webhook|10\.\d+\.\d+\.\d+)(:\d+)?\/webhook\/whatsapp$/.test(u);
   if (currentUrl === INTERNAL_WEBHOOK_URL || isInternal(currentUrl)) {
     return NextResponse.json({ ok: true, action: "no_change", instance, url: currentUrl });
   }

@@ -23,7 +23,7 @@ export const dynamic = "force-dynamic";
 // min. Default nuevo: DNS interno de Docker (aa_evolution y aa_evolution2
 // están en la red whatsapp_b2c_internal junto a agents_webhook).
 const WEBHOOK_URL = process.env.EVOLUTION_WEBHOOK_INTERNAL_URL
-  ?? "http://agents_webhook:8000/webhook/whatsapp";
+  ?? "http://agents.internal:8000/webhook/whatsapp";
 const EVENTS = ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "CONNECTION_UPDATE", "QRCODE_UPDATED"];
 
 function authorised(req: Request): boolean {
