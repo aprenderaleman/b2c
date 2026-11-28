@@ -209,6 +209,10 @@
     {
       "path": "/api/cron/hours-reconciliation",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/wa-v2-canary",
+      "schedule": "0 7,11,15,19 * * *"
     }
   ]
 }
