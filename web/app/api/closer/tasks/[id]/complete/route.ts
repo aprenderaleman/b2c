@@ -50,11 +50,24 @@ export async function POST(
   if (!task) {
     return NextResponse.json({ error: "task_not_found" }, { status: 404 });
   }
-  if ((task as { closer_id: string }).closer_id !== closerId) {
-    return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  }
 
   const leadId = (task as { lead_id: string }).lead_id;
+
+  // La autoridad es el LEAD, no la tarea: al reasignar un lead (baja de
+  // un closer, backlog) sus tareas viejas quedaban a nombre del closer
+  // anterior y el nuevo recibía 'forbidden' (caso Iván/Gisela 2026-11-28).
+  // Si el lead es suyo, adopta la tarea.
+  if ((task as { closer_id: string }).closer_id !== closerId) {
+    const { data: leadRow } = await sb
+      .from("leads")
+      .select("closer_id")
+      .eq("id", leadId)
+      .maybeSingle();
+    if ((leadRow as { closer_id: string | null } | null)?.closer_id !== closerId) {
+      return NextResponse.json({ error: "forbidden" }, { status: 403 });
+    }
+    await sb.from("tareas_closer").update({ closer_id: closerId }).eq("id", taskId);
+  }
 
   try {
     await processActionResult({
