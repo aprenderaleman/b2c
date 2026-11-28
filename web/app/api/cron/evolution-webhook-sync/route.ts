@@ -17,8 +17,13 @@ import { getEvolutionConfig, buildWebhookSetBody } from "@/lib/evolution-api";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// 2026-11-28: el hairpin a la URL pública (extra_hosts → 10.0.1.6) dejó de
+// funcionar al cambiar de IP el coolify-proxy (ahora 10.0.1.4): Evolution
+// recibía ECONNREFUSED y los entrantes solo llegaban por el replay de 10
+// min. Default nuevo: DNS interno de Docker (aa_evolution y aa_evolution2
+// están en la red whatsapp_b2c_internal junto a agents_webhook).
 const WEBHOOK_URL = process.env.EVOLUTION_WEBHOOK_INTERNAL_URL
-  ?? "https://agents.aprender-aleman.de/webhook/whatsapp";
+  ?? "http://agents_webhook:8000/webhook/whatsapp";
 const EVENTS = ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "CONNECTION_UPDATE", "QRCODE_UPDATED"];
 
 function authorised(req: Request): boolean {

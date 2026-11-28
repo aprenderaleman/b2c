@@ -86,7 +86,7 @@ source /opt/b2c/.env
 curl -s -X POST https://evolution2.aprender-aleman.de/instance/create \
   -H "apikey: $EVOLUTION_API_KEY" -H "Content-Type: application/json" \
   -d '{"instanceName":"Aprender-Aleman-v6b","integration":"WHATSAPP-BAILEYS","qrcode":true,
-       "webhook":{"url":"https://agents.aprender-aleman.de/webhook/whatsapp","byEvents":false,"base64":false,
+       "webhook":{"url":"http://agents_webhook:8000/webhook/whatsapp","byEvents":false,"base64":false,
                   "events":["MESSAGES_UPSERT","MESSAGES_UPDATE","CONNECTION_UPDATE","QRCODE_UPDATED"]}}'
 ```
 
