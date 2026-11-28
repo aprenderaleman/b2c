@@ -266,12 +266,20 @@ def _handle_whatsapp_message(payload: dict[str, Any]) -> None:
     data = payload.get("data") or payload
     key = data.get("key") or {}
     remote_jid = key.get("remoteJid") or ""
+    # Evolution v2 / Baileys actual (2026-11-28): con addressingMode="lid"
+    # el remoteJid es "<lid>@lid" y el número real viene en
+    # key.remoteJidAlt ("<phone>@s.whatsapp.net"); en grupos, en
+    # key.participantAlt. Sin leerlos, el inbound quedaba "unmatched".
     sender_pn = (
         data.get("sender")
         or key.get("senderPn")
         or key.get("participantPn")
+        or key.get("remoteJidAlt")
+        or key.get("participantAlt")
         or ""
     )
+    if isinstance(sender_pn, str) and sender_pn.endswith("@lid"):
+        sender_pn = ""
     push_name = data.get("pushName") or ""
     log.info("WA msg: jid=%r sender=%r fromMe=%r push=%r",
              remote_jid, sender_pn, key.get("fromMe"), push_name)
@@ -288,7 +296,9 @@ def _handle_whatsapp_message(payload: dict[str, Any]) -> None:
     #      adds for non-contacts). Persist the LID on first match so future
     #      messages from the same user route directly.
     lead = None
-    is_lid = remote_jid.endswith("@lid")
+    # Si tenemos un número real (remoteJidAlt/senderPn), resolvemos por
+    # teléfono aunque el JID principal sea LID.
+    is_lid = remote_jid.endswith("@lid") and not sender_pn
     if not is_lid:
         # Prefer senderPn, then the raw JID
         raw_phone = (sender_pn.split("@", 1)[0] if sender_pn
@@ -301,6 +311,18 @@ def _handle_whatsapp_message(payload: dict[str, Any]) -> None:
         except ValueError:
             log.warning("Un-normalizable phone: %r", raw_phone)
             return
+        # Resuelto por teléfono pero el chat va por LID → persistimos el
+        # LID para que futuros eventos (acks, mensajes sin alt) matcheen.
+        if lead and remote_jid.endswith("@lid"):
+            try:
+                with get_conn() as conn, conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE leads SET whatsapp_lid=%s "
+                        "WHERE id=%s AND (whatsapp_lid IS NULL OR whatsapp_lid='')",
+                        (remote_jid, lead["id"]),
+                    )
+            except Exception:                           # noqa: BLE001
+                log.exception("failed to persist whatsapp_lid (alt route)")
     else:
         # JID @lid: WhatsApp asigna esto a usuarios fuera de la libreta de
         # contactos del business. Tres estrategias en orden:
