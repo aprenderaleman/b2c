@@ -92,6 +92,15 @@ export async function POST(req: Request): Promise<Response> {
 
   const acks = extractAcks(payload.data);
   if (acks.length === 0) {
+    // Sin logs de Vercel a mano: guardamos el último payload no parseable
+    // (recortado) para poder ajustar extractAcks si cambia el shape.
+    try {
+      const sbDbg = supabaseAdmin();
+      await sbDbg.from("system_config").upsert({
+        key: "wa_ack_last_unparsed",
+        value: JSON.stringify({ at: new Date().toISOString(), instance, data: payload.data }).slice(0, 4000),
+      });
+    } catch { /* best-effort */ }
     return NextResponse.json({ ok: true, acks: 0 });
   }
 
@@ -121,13 +130,18 @@ export async function POST(req: Request): Promise<Response> {
       // el móvil, pruebas F3, o ack que llegó antes del insert). Creamos
       // la fila mínima para que TODO lo que sale por este número quede
       // medido. Solo mensajes propios (fromMe) con número resoluble.
-      if (ack.fromMe === false || !ack.remoteJid || !/@s\.whatsapp\.net$/.test(ack.remoteJid)) { unknown++; continue; }
-      const digits = ack.remoteJid.split("@")[0].replace(/\D/g, "");
+      // WhatsApp (2025+) identifica a muchos contactos por LID
+      // (`123@lid`, `123:13@lid`, `123:99@hosted.lid`) en vez de por
+      // número. Aceptamos ambos: con número → +E164; con LID → "lid:<id>".
+      if (ack.fromMe === false || !ack.remoteJid) { unknown++; continue; }
+      const [jidUser, jidServer = ""] = ack.remoteJid.split("@");
+      const digits = jidUser.split(":")[0].replace(/\D/g, "");
       if (!digits) { unknown++; continue; }
+      const phoneLabel = jidServer === "s.whatsapp.net" ? `+${digits}` : `lid:${digits}`;
       const rank = ACK_RANK[ack.status];
       const { error: insErr } = await sb.from("wa_delivery_tracking").upsert({
         wa_message_id: ack.id,
-        phone_e164:    `+${digits}`,
+        phone_e164:    phoneLabel,
         instance:      instance ?? "unknown",
         kind:          "untracked",
         original_text: "",
