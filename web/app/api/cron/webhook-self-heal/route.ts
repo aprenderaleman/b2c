@@ -87,7 +87,11 @@ async function run(req: Request) {
     });
   }
 
-  if (currentUrl === INTERNAL_WEBHOOK_URL) {
+  // Cualquier URL interna (DNS Docker o IP privada 10.x) se acepta como
+  // buena: Evolution v1.8 rechaza el nombre DNS y necesita la IP, v2 usa
+  // el nombre. No la pisamos entre sí (2026-11-28).
+  const isInternal = (u: string | null) => !!u && /^http:\/\/(agents_webhook|10\.\d+\.\d+\.\d+)(:\d+)?\/webhook\/whatsapp$/.test(u);
+  if (currentUrl === INTERNAL_WEBHOOK_URL || isInternal(currentUrl)) {
     return NextResponse.json({ ok: true, action: "no_change", instance, url: currentUrl });
   }
 
