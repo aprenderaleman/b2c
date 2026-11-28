@@ -38,7 +38,9 @@ export async function GET(req: Request): Promise<Response> {
     .select("id, timestamp, lead_id, metadata")
     .eq("metadata->>kind", "wa_manual_pending")
     .is("metadata->sent_manual_at", null)
-    .gte("timestamp", new Date(Date.now() - 24 * 3600_000).toISOString())
+    // 72h (antes 24h): durante la pausa de envíos (2026-11-28) los
+    // pendientes de ayer desaparecían del panel sin haberse enviado.
+    .gte("timestamp", new Date(Date.now() - 72 * 3600_000).toISOString())
     .order("timestamp", { ascending: false });
 
   const rows = (data ?? []) as Array<{
@@ -82,7 +84,7 @@ button{background:#22c55e;color:white;border:0;padding:8px 14px;border-radius:6p
 button:hover{background:#16a34a}.wa{background:#25d366}
 </style></head><body>
 <h1>📱 WA pendientes de envío manual</h1>
-<div class="sub">${enriched.length} mensajes bloqueados por cap/night_gate últimas 24h</div>
+<div class="sub">${enriched.length} mensajes bloqueados (cap / pausa / night_gate) últimas 72h</div>
 ${enriched.map((r,i)=>`
 <div class="card" id="card-${r.id}">
   <div class="head">
