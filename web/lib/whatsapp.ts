@@ -676,8 +676,12 @@ export async function sendWhatsappText(
   // tras rotar v2 → v3 → v4 por SQL, así que TODOS los envíos caían
   // a v2 (cerrada). El VPS Python se mantiene solo para recibir
   // webhooks entrantes (agent_4_conversation). Envíos directos.
-  const evoUrl = process.env.EVOLUTION_API_URL?.replace(/\/$/, "");
-  const evoKey = process.env.EVOLUTION_API_KEY;
+  // 2026-11-28: URL/versión vía adaptador (system_config → env) para
+  // poder cortar a Evolution v2 sin redeploy. Ver lib/evolution-api.ts.
+  const { getEvolutionConfig, buildSendTextBody, evolutionHeaders } = await import("./evolution-api");
+  const evoCfg = await getEvolutionConfig();
+  const evoUrl = evoCfg.url;
+  const evoKey = evoCfg.key;
   if (!evoUrl || !evoKey) {
     console.warn(
       "[whatsapp] EVOLUTION_API_URL / EVOLUTION_API_KEY missing — " +
@@ -731,19 +735,12 @@ export async function sendWhatsappText(
     // inWa === null  → no se pudo chequear (timeout, error), seguir normal
   }
 
-  const payload = {
-    number: digits,
-    options: { delay: 1200, presence: "composing", linkPreview: false },
-    textMessage: { text },
-  };
+  const payload = buildSendTextBody(evoCfg.version, digits, text);
 
   try {
     const res = await fetch(`${evoUrl}/message/sendText/${instance}`, {
       method: "POST",
-      headers: {
-        "apikey":       evoKey,
-        "Content-Type": "application/json; charset=utf-8",
-      },
+      headers: evolutionHeaders(evoKey),
       body: JSON.stringify(payload),
       // 60s ceiling — Evolution rara vez tarda más pero mantiene margen.
       signal: AbortSignal.timeout(60_000),
@@ -778,6 +775,8 @@ export async function sendWhatsappText(
           original_text: text,
           context: {
             channel: setterInstance ? "setter" : "main",
+            evolution_version: evoCfg.version,
+            evolution_url_source: evoCfg.source,
           },
         });
       } catch (e) {
@@ -928,8 +927,10 @@ export async function sendWhatsappAudio(
   }
   _lastWaSentAt = Date.now();
 
-  const evoUrl = process.env.EVOLUTION_API_URL?.replace(/\/$/, "");
-  const evoKey = process.env.EVOLUTION_API_KEY;
+  const { getEvolutionConfig, buildSendAudioBody, evolutionHeaders } = await import("./evolution-api");
+  const evoCfg = await getEvolutionConfig();
+  const evoUrl = evoCfg.url;
+  const evoKey = evoCfg.key;
   if (!evoUrl || !evoKey) return { ok: false, reason: "missing_evolution_env" };
 
   // Canal del setter también aplica a audio (Gelfis 2026-11-04): los
@@ -966,19 +967,12 @@ export async function sendWhatsappAudio(
   const audioField = Buffer.isBuffer(audioSource)
     ? audioSource.toString("base64")
     : audioSource;
-  const payload = {
-    number: digits,
-    options: { delay: 1200, presence: "recording" },
-    audioMessage: { audio: audioField },
-  };
+  const payload = buildSendAudioBody(evoCfg.version, digits, audioField);
 
   try {
     const res = await fetch(`${evoUrl}/message/sendWhatsAppAudio/${instance}`, {
       method: "POST",
-      headers: {
-        "apikey":       evoKey,
-        "Content-Type": "application/json; charset=utf-8",
-      },
+      headers: evolutionHeaders(evoKey),
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(120_000),  // 2 min — descarga + envío
     });

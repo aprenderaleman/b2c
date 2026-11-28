@@ -24,8 +24,9 @@ networks:
 volumes:
   evolution_instances:
   evolution_store:          # v1.8 file-based message/contact store
-  evolution_pgdata:         # kept for rollback to v2, unused by v1.8
-  evolution_redisdata:      # kept for rollback to v2, unused by v1.8
+  evolution_pgdata:         # Postgres for evolution2_api (v2.3.x) — schema "evo2"
+  evolution_redisdata:      # Redis for evolution2_api (v2.3.x)
+  evolution2_instances:     # Baileys auth state for evolution2_api
 
 services:
 
@@ -87,6 +88,123 @@ services:
       - "traefik.http.routers.aa-evolution-https.tls=true"
       - "traefik.http.routers.aa-evolution-https.tls.certresolver=letsencrypt"
       - "traefik.http.services.aa-evolution.loadbalancer.server.port=8080"
+
+  # ── Evolution API v2.3.x — despliegue PARALELO (Gelfis 2026-11-28) ──
+  # Motivo: v1.8.x (Baileys 2024) deja mensajes en "Esperando el mensaje"
+  # de forma intermitente desde la migración LID de WhatsApp (2025).
+  # Plan: levantar v2 en evolution2.${DOMAIN}, vincular el MISMO número
+  # V6 como segundo dispositivo, probar entregas 48h y cortar. Mientras
+  # dure la prueba, v1 sigue arriba e intacto (rollback inmediato).
+  #
+  # Variables nuevas en /opt/b2c/.env (ver docs/runbook-evolution-v2.md):
+  #   EVOLUTION2_DOMAIN=evolution2.aprender-aleman.de
+  #   EVOLUTION_WEBHOOK_TOKEN=<random 32+ chars; misma en Vercel>
+  #   EVOLUTION_DB_PASSWORD=<ya existe>
+  evolution2_api:
+    image: evoapicloud/evolution-api:v2.3.8
+    container_name: aa_evolution2
+    restart: unless-stopped
+    env_file: ../.env
+    extra_hosts:
+      - "agents.aprender-aleman.de:10.0.1.6"
+      - "evolution.aprender-aleman.de:10.0.1.6"
+      - "evolution2.aprender-aleman.de:10.0.1.6"
+    depends_on:
+      evolution_db:    { condition: service_healthy }
+      evolution_redis: { condition: service_healthy }
+    environment:
+      - SERVER_URL=https://${EVOLUTION2_DOMAIN}
+      - SERVER_TYPE=http
+      - SERVER_PORT=8080
+      - CORS_ORIGIN=*
+      - CORS_METHODS=POST,GET,PUT,DELETE
+      - LOG_LEVEL=ERROR,WARN,INFO
+      - LOG_BAILEYS=error
+      - LANGUAGE=es
+      - DEL_INSTANCE=false
+      - AUTHENTICATION_API_KEY=${EVOLUTION_API_KEY}   # misma key que v1 → sin cambios en Vercel
+      - AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES=true
+      # Postgres obligatorio en v2. Esquema propio "evo2" para no chocar
+      # con restos de instalaciones v2 anteriores en el mismo volumen.
+      - DATABASE_ENABLED=true
+      - DATABASE_PROVIDER=postgresql
+      - DATABASE_CONNECTION_URI=postgresql://evolution:${EVOLUTION_DB_PASSWORD}@evolution_db:5432/evolution?schema=evo2
+      - DATABASE_CONNECTION_CLIENT_NAME=evolution2
+      - DATABASE_SAVE_DATA_INSTANCE=true
+      - DATABASE_SAVE_DATA_NEW_MESSAGE=true
+      - DATABASE_SAVE_MESSAGE_UPDATE=true
+      - DATABASE_SAVE_DATA_CONTACTS=true
+      - DATABASE_SAVE_DATA_CHATS=true
+      - DATABASE_SAVE_DATA_LABELS=false
+      - DATABASE_SAVE_DATA_HISTORIC=false
+      - DATABASE_SAVE_IS_ON_WHATSAPP=true
+      - DATABASE_SAVE_IS_ON_WHATSAPP_DAYS=7
+      - DATABASE_DELETE_MESSAGE=true
+      - CACHE_REDIS_ENABLED=true
+      - CACHE_REDIS_URI=redis://evolution_redis:6379/6
+      - CACHE_REDIS_PREFIX_KEY=evolution2
+      - CACHE_REDIS_SAVE_INSTANCES=false
+      - CACHE_LOCAL_ENABLED=false
+      # Webhook GLOBAL → Vercel: acks reales (MESSAGES_UPDATE) a
+      # wa_delivery_tracking. Los entrantes siguen por el webhook POR
+      # INSTANCIA → agents (se configura al crear la instancia).
+      - WEBHOOK_GLOBAL_ENABLED=true
+      - WEBHOOK_GLOBAL_URL=https://b2c.aprender-aleman.de/api/webhooks/evolution?token=${EVOLUTION_WEBHOOK_TOKEN}
+      - WEBHOOK_GLOBAL_WEBHOOK_BY_EVENTS=false
+      - WEBHOOK_EVENTS_MESSAGES_UPDATE=true
+      - WEBHOOK_EVENTS_MESSAGES_UPSERT=false
+      - WEBHOOK_EVENTS_SEND_MESSAGE=false
+      - WEBHOOK_EVENTS_CONNECTION_UPDATE=true
+      - WEBHOOK_EVENTS_QRCODE_UPDATED=false
+      - WEBHOOK_EVENTS_MESSAGES_SET=false
+      - WEBHOOK_EVENTS_CONTACTS_SET=false
+      - WEBHOOK_EVENTS_CONTACTS_UPSERT=false
+      - WEBHOOK_EVENTS_CONTACTS_UPDATE=false
+      - WEBHOOK_EVENTS_PRESENCE_UPDATE=false
+      - WEBHOOK_EVENTS_CHATS_SET=false
+      - WEBHOOK_EVENTS_CHATS_UPSERT=false
+      - WEBHOOK_EVENTS_CHATS_UPDATE=false
+      - WEBHOOK_EVENTS_CHATS_DELETE=false
+      - WEBHOOK_EVENTS_GROUPS_UPSERT=false
+      - WEBHOOK_EVENTS_GROUPS_UPDATE=false
+      - WEBHOOK_EVENTS_GROUP_PARTICIPANTS_UPDATE=false
+      - WEBHOOK_EVENTS_LABELS_EDIT=false
+      - WEBHOOK_EVENTS_LABELS_ASSOCIATION=false
+      - WEBHOOK_EVENTS_CALL=false
+      - WEBHOOK_EVENTS_TYPEBOT_START=false
+      - WEBHOOK_EVENTS_TYPEBOT_CHANGE_STATUS=false
+      - WEBHOOK_EVENTS_ERRORS=false
+      - QRCODE_LIMIT=30
+      - QRCODE_COLOR=#F97316
+      - CONFIG_SESSION_PHONE_CLIENT=Aprender-Aleman
+      - CONFIG_SESSION_PHONE_NAME=Chrome
+      # NO fijar CONFIG_SESSION_PHONE_VERSION: v2.3.x negocia la versión
+      # de WA Web actual sola (clave para el problema de entrega).
+      - WA_BUSINESS_TOKEN_WEBHOOK=
+      - RABBITMQ_ENABLED=false
+      - SQS_ENABLED=false
+      - WEBSOCKET_ENABLED=false
+      - TYPEBOT_ENABLED=false
+      - CHATWOOT_ENABLED=false
+      - OPENAI_ENABLED=false
+      - DIFY_ENABLED=false
+      - S3_ENABLED=false
+    volumes:
+      - evolution2_instances:/evolution/instances
+    networks:
+      - coolify
+      - b2c_internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=coolify"
+      - "traefik.http.routers.aa-evolution2-http.entrypoints=http"
+      - "traefik.http.routers.aa-evolution2-http.rule=Host(`${EVOLUTION2_DOMAIN}`)"
+      - "traefik.http.routers.aa-evolution2-http.middlewares=redirect-to-https"
+      - "traefik.http.routers.aa-evolution2-https.entrypoints=https"
+      - "traefik.http.routers.aa-evolution2-https.rule=Host(`${EVOLUTION2_DOMAIN}`)"
+      - "traefik.http.routers.aa-evolution2-https.tls=true"
+      - "traefik.http.routers.aa-evolution2-https.tls.certresolver=letsencrypt"
+      - "traefik.http.services.aa-evolution2.loadbalancer.server.port=8080"
 
   # ── Evolution's own Postgres (separate from Supabase) ────
   evolution_db:

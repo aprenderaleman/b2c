@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getEvolutionConfig, buildWebhookSetBody } from "@/lib/evolution-api";
 
 /**
  * POST /api/cron/evolution-webhook-sync?instance=X — herramienta de
@@ -44,8 +45,9 @@ export async function POST(req: Request) {
   // re-escanear el QR. Un único restart puntual — no loops (anti-ban).
   const restart = url.searchParams.get("restart") === "1";
 
-  const evoUrl = (process.env.EVOLUTION_API_URL ?? "").replace(/\/$/, "");
-  const evoKey = process.env.EVOLUTION_API_KEY;
+  const evoCfg = await getEvolutionConfig();
+  const evoUrl = evoCfg.url;
+  const evoKey = evoCfg.key;
   if (!evoUrl || !evoKey) {
     return NextResponse.json({ error: "evolution_env_missing" }, { status: 503 });
   }
@@ -84,13 +86,7 @@ export async function POST(req: Request) {
     const res = await fetch(`${evoUrl}/webhook/set/${instance}`, {
       method: "POST",
       headers: { apikey: evoKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        enabled: true,
-        url: WEBHOOK_URL,
-        webhookByEvents: false,
-        webhookBase64: false,
-        events: EVENTS,
-      }),
+      body: JSON.stringify(buildWebhookSetBody(evoCfg.version, WEBHOOK_URL, EVENTS)),
       signal: AbortSignal.timeout(15_000),
     });
     after = res.ok ? await res.json().catch(() => null) : { http: res.status, body: (await res.text().catch(() => "")).slice(0, 300) };
@@ -123,5 +119,5 @@ export async function POST(req: Request) {
     }
   }
 
-  return NextResponse.json({ ok: true, instance, connection, target_url: WEBHOOK_URL, before, after, restarted });
+  return NextResponse.json({ ok: true, instance, evolution_version: evoCfg.version, connection, target_url: WEBHOOK_URL, before, after, restarted });
 }

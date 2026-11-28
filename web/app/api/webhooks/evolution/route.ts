@@ -1,0 +1,169 @@
+import { NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
+import { supabaseAdmin } from "@/lib/supabase";
+import { normalizeAck, ACK_RANK, type AckStatus } from "@/lib/evolution-api";
+
+/**
+ * POST /api/webhooks/evolution?token=<EVOLUTION_WEBHOOK_TOKEN>
+ *
+ * Receptor de acks reales de WhatsApp (Gelfis 2026-11-28). Evolution lo
+ * llama como WEBHOOK GLOBAL (WEBHOOK_GLOBAL_URL en el contenedor v2) —
+ * recibe todos los eventos de todas las instancias; aquí solo nos
+ * interesa MESSAGES_UPDATE para actualizar `wa_delivery_tracking`.
+ *
+ * Reglas duras (post-caso Saurelis):
+ *   - Este endpoint NUNCA envía ni reenvía mensajes. Solo escribe estado.
+ *   - Un ack nunca retrocede (DELIVERY_ACK no vuelve a SERVER_ACK).
+ *   - Mensajes sin fila en tracking (p.ej. enviados por Stiv/Python o a
+ *     mano desde el móvil) se ignoran en silencio.
+ *
+ * Auth: query ?token comparado con env EVOLUTION_WEBHOOK_TOKEN. Sin la
+ * env el endpoint responde 503 y no procesa nada (inerte hasta que
+ * Gelfis añada la variable en Vercel y en el .env del VPS).
+ *
+ * Soporta ambas formas de payload:
+ *   v1: data = {key:{id,remoteJid,fromMe}, update:{status:0..5}} | [...]
+ *   v2: data = {keyId, remoteJid, fromMe, status:"DELIVERY_ACK", messageId, instanceId}
+ *       o   data = {key:{...}, update:{status:"..."}} según build
+ */
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type AckItem = { id: string; status: AckStatus; remoteJid: string | null; fromMe: boolean | null };
+
+function tokenOk(req: Request): boolean {
+  const expected = process.env.EVOLUTION_WEBHOOK_TOKEN;
+  if (!expected) return false;
+  const url = new URL(req.url);
+  const got = url.searchParams.get("token") ?? req.headers.get("x-webhook-token") ?? "";
+  const a = Buffer.from(got);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function extractAcks(data: unknown): AckItem[] {
+  const items = Array.isArray(data) ? data : data ? [data] : [];
+  const out: AckItem[] = [];
+  for (const raw of items) {
+    if (!raw || typeof raw !== "object") continue;
+    const it = raw as Record<string, unknown>;
+    const key = (it.key ?? {}) as Record<string, unknown>;
+    const update = (it.update ?? {}) as Record<string, unknown>;
+    const id = (typeof it.keyId === "string" && it.keyId)
+      || (typeof key.id === "string" && key.id)
+      || null;
+    if (!id) continue;
+    const status = normalizeAck(it.status ?? update.status);
+    if (!status) continue;
+    const remoteJid = (typeof it.remoteJid === "string" && it.remoteJid)
+      || (typeof key.remoteJid === "string" && key.remoteJid)
+      || null;
+    const fromMe = typeof it.fromMe === "boolean" ? it.fromMe
+      : typeof key.fromMe === "boolean" ? key.fromMe : null;
+    out.push({ id, status, remoteJid, fromMe });
+  }
+  return out;
+}
+
+export async function POST(req: Request): Promise<Response> {
+  if (!process.env.EVOLUTION_WEBHOOK_TOKEN) {
+    return NextResponse.json({ error: "webhook_not_configured" }, { status: 503 });
+  }
+  if (!tokenOk(req)) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+
+  let payload: Record<string, unknown>;
+  try {
+    payload = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  }
+
+  const event = String(payload.event ?? payload.type ?? "").toLowerCase().replace(/_/g, ".");
+  const instance = typeof payload.instance === "string" ? payload.instance : null;
+
+  if (event !== "messages.update") {
+    // Resto de eventos del webhook global: 200 y fuera. Los entrantes
+    // (messages.upsert) los sigue procesando el webhook por instancia
+    // que apunta a agents.aprender-aleman.de.
+    return NextResponse.json({ ok: true, ignored: event || "no_event" });
+  }
+
+  const acks = extractAcks(payload.data);
+  if (acks.length === 0) {
+    return NextResponse.json({ ok: true, acks: 0 });
+  }
+
+  const sb = supabaseAdmin();
+  const ids = Array.from(new Set(acks.map(a => a.id)));
+  const { data: rows, error } = await sb
+    .from("wa_delivery_tracking")
+    .select("id, wa_message_id, last_status, delivered_at, check_count, context")
+    .in("wa_message_id", ids);
+  if (error) {
+    console.error("[evolution-webhook] tracking lookup failed:", error.message);
+    return NextResponse.json({ ok: false, error: "lookup_failed" }, { status: 500 });
+  }
+
+  const byMsgId = new Map<string, NonNullable<typeof rows>[number]>();
+  for (const r of rows ?? []) byMsgId.set(r.wa_message_id as string, r);
+
+  const nowIso = new Date().toISOString();
+  let updated = 0;
+  let unknown = 0;
+  let noop = 0;
+
+  for (const ack of acks) {
+    const row = byMsgId.get(ack.id);
+    if (!row) { unknown++; continue; }
+
+    const current = (row.last_status as AckStatus) ?? "PENDING";
+    const currentRank = ACK_RANK[current] ?? 0;
+    const patch: Record<string, unknown> = {
+      last_checked_at: nowIso,
+      check_count: Number(row.check_count ?? 0) + 1,
+      context: {
+        ...((row.context as Record<string, unknown>) ?? {}),
+        last_ack: ack.status,
+        last_ack_at: nowIso,
+        ack_instance: instance,
+        ack_via: "webhook",
+      },
+    };
+
+    if (ack.status === "ERROR") {
+      patch.failed_at = nowIso;
+      patch.fail_reason = "ack_error";
+    } else if (ACK_RANK[ack.status] > currentRank) {
+      patch.last_status = ack.status;
+      if (ACK_RANK[ack.status] >= ACK_RANK.DELIVERY_ACK && !row.delivered_at) {
+        patch.delivered_at = nowIso;
+      }
+      // Si estaba marcado stuck/failed por el sistema viejo y ahora llega
+      // entrega real, lo recuperamos como entregado.
+      if (ACK_RANK[ack.status] >= ACK_RANK.DELIVERY_ACK) {
+        patch.recovered_at = nowIso;
+      }
+    } else {
+      noop++;
+    }
+
+    const { error: upErr } = await sb.from("wa_delivery_tracking").update(patch).eq("id", row.id);
+    if (upErr) {
+      console.warn("[evolution-webhook] update failed for", ack.id, upErr.message);
+    } else {
+      updated++;
+    }
+  }
+
+  return NextResponse.json({ ok: true, instance, acks: acks.length, updated, unknown, noop });
+}
+
+export async function GET(): Promise<Response> {
+  return NextResponse.json({
+    ok: true,
+    configured: Boolean(process.env.EVOLUTION_WEBHOOK_TOKEN),
+    accepts: ["MESSAGES_UPDATE"],
+  });
+}

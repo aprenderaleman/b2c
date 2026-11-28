@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
+import { getEvolutionConfig, buildWebhookSetBody, readWebhookFind } from "@/lib/evolution-api";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,8 +48,9 @@ async function run(req: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const evoUrl = (process.env.EVOLUTION_API_URL ?? "").replace(/\/$/, "");
-  const evoKey = process.env.EVOLUTION_API_KEY;
+  const evoCfg = await getEvolutionConfig();
+  const evoUrl = evoCfg.url;
+  const evoKey = evoCfg.key;
   if (!evoUrl || !evoKey) {
     return NextResponse.json({ error: "evolution_env_missing" }, { status: 503 });
   }
@@ -69,7 +71,7 @@ async function run(req: Request) {
     });
     if (res.ok) {
       const data = await res.json().catch(() => ({} as Record<string, unknown>));
-      currentUrl = ((data as { url?: string }).url) ?? null;
+      currentUrl = readWebhookFind(data).url;
     } else if (res.status === 404) {
       return NextResponse.json({ ok: false, action: "instance_not_found", instance });
     }
@@ -89,13 +91,7 @@ async function run(req: Request) {
     const res = await fetch(`${evoUrl}/webhook/set/${instance}`, {
       method: "POST",
       headers: { apikey: evoKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        enabled: true,
-        url: INTERNAL_WEBHOOK_URL,
-        webhookByEvents: false,
-        webhookBase64: false,
-        events: EVENTS,
-      }),
+      body: JSON.stringify(buildWebhookSetBody(evoCfg.version, INTERNAL_WEBHOOK_URL, EVENTS)),
       signal: AbortSignal.timeout(8_000),
     });
     if (!res.ok) {

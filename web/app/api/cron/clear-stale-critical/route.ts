@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getEvolutionConfig } from "@/lib/evolution-api";
 import { supabaseAdmin } from "@/lib/supabase";
 
 export const runtime = "nodejs";
@@ -73,8 +74,9 @@ async function run(req: Request) {
   }
 
   // Sanity check real: Evolution reporta state de la instancia activa
-  const evoUrl = (process.env.EVOLUTION_API_URL ?? "").replace(/\/$/, "");
-  const evoKey = process.env.EVOLUTION_API_KEY;
+  const evoCfg = await getEvolutionConfig();
+  const evoUrl = evoCfg.url;
+  const evoKey = evoCfg.key;
   if (!evoUrl || !evoKey) {
     return NextResponse.json({ error: "evolution_env_missing" }, { status: 503 });
   }

@@ -104,7 +104,10 @@ def _check_scheduler_freshness() -> None:
 # (2) Evolution API connection state — restart the instance if closed.
 # ---------------------------------------------------------------------------
 def _check_evolution() -> None:
-    base = os.environ.get("EVOLUTION_API_URL", "").rstrip("/")
+    # URL vía adaptador (system_config.evolution_api_url → env) para que
+    # el janitor vigile la MISMA instalación a la que enviamos (cutover v2).
+    from agents.whatsapp_service import _evolution_base_url
+    base = _evolution_base_url() if os.environ.get("EVOLUTION_API_URL") else ""
     key  = os.environ.get("EVOLUTION_API_KEY", "")
     # Fuente de verdad: system_config.active_whatsapp_instance (el mismo
     # valor que usa agent_3_sender._active_instance para enviar). Antes

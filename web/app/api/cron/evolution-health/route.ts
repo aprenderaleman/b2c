@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getEvolutionConfig } from "@/lib/evolution-api";
 import { supabaseAdmin } from "@/lib/supabase";
 import { pauseSystem, resumeSystem, getSystemPauseStatus } from "@/lib/system-pause";
 import { createAdminNotification } from "@/lib/admin-notifications";
@@ -92,8 +93,9 @@ async function run(req: Request) {
   // false-positive close y auto-pausaba el sistema por 6h. Al ir
   // directo a Evolution eliminamos ese punto de fallo. Instancia real:
   // system_config.active_whatsapp_instance (misma fuente que sender).
-  const evoUrl = (process.env.EVOLUTION_API_URL ?? "").replace(/\/$/, "");
-  const evoKey = process.env.EVOLUTION_API_KEY;
+  const evoCfg = await getEvolutionConfig();
+  const evoUrl = evoCfg.url;
+  const evoKey = evoCfg.key;
   if (!evoUrl || !evoKey) {
     return NextResponse.json({ error: "evolution_env_missing" }, { status: 503 });
   }

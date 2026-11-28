@@ -30,6 +30,45 @@ class WhatsAppError(RuntimeError):
     pass
 
 
+def evolution_api_version() -> int:
+    """Versión de la API de Evolution a la que hablamos (1 u 2).
+
+    Orden: system_config.evolution_api_version → env EVOLUTION_API_VERSION → 1.
+    Cache 30s por proceso. Ver web/lib/evolution-api.ts (espejo TS) y
+    docs/runbook-evolution-v2.md (Gelfis 2026-11-28).
+    """
+    now = time.time()
+    cache = getattr(evolution_api_version, "_cache", None)
+    if cache and now - cache[1] < 30:
+        return cache[0]
+    raw: str | None = None
+    try:
+        from agents.shared.db import get_config
+        raw = get_config("evolution_api_version")
+    except Exception:
+        raw = None
+    if not raw:
+        raw = os.environ.get("EVOLUTION_API_VERSION", "1")
+    version = 2 if str(raw).strip().startswith("2") else 1
+    setattr(evolution_api_version, "_cache", (version, now))
+    return version
+
+
+def _evolution_base_url() -> str:
+    """URL base: system_config.evolution_api_url → env EVOLUTION_API_URL.
+
+    Permite cortar a Evolution v2 sin redeploy del contenedor agents.
+    Solo acepta http(s)://."""
+    try:
+        from agents.shared.db import get_config
+        raw = (get_config("evolution_api_url") or "").strip()
+        if raw.startswith(("http://", "https://")):
+            return raw.rstrip("/")
+    except Exception:
+        pass
+    return os.environ.get("EVOLUTION_API_URL", "http://localhost:8080").rstrip("/")
+
+
 @dataclass(frozen=True)
 class EvolutionConfig:
     base_url: str
@@ -37,11 +76,41 @@ class EvolutionConfig:
 
     @classmethod
     def from_env(cls) -> "EvolutionConfig":
-        url = os.environ.get("EVOLUTION_API_URL", "http://localhost:8080").rstrip("/")
+        url = _evolution_base_url()
         key = os.environ.get("EVOLUTION_API_KEY")
         if not key:
             raise WhatsAppError("EVOLUTION_API_KEY is not set in environment")
         return cls(base_url=url, api_key=key)
+
+
+_WEBHOOK_EVENTS = [
+    "QRCODE_UPDATED",
+    "CONNECTION_UPDATE",
+    "MESSAGES_UPSERT",
+    "MESSAGES_UPDATE",
+]
+
+
+def webhook_set_body(url: str, *, version: int | None = None) -> dict[str, Any]:
+    """Cuerpo de /webhook/set según versión. v2 envuelve en {webhook:{...}}."""
+    v = version or evolution_api_version()
+    if v == 2:
+        return {
+            "webhook": {
+                "enabled": True,
+                "url": url,
+                "byEvents": False,
+                "base64": False,
+                "events": list(_WEBHOOK_EVENTS),
+            }
+        }
+    return {
+        "enabled": True,
+        "url": url,
+        "webhook_by_events": False,
+        "webhook_base64": False,
+        "events": list(_WEBHOOK_EVENTS),
+    }
 
 
 class WhatsAppService:
@@ -106,16 +175,19 @@ class WhatsAppService:
             "qrcode": True,
         }
         if webhook_url:
-            body["webhook"] = {
-                "url": webhook_url,
-                "by_events": False,
-                "events": [
-                    "QRCODE_UPDATED",
-                    "CONNECTION_UPDATE",
-                    "MESSAGES_UPSERT",
-                    "MESSAGES_UPDATE",
-                ],
-            }
+            if evolution_api_version() == 2:
+                body["webhook"] = {
+                    "url": webhook_url,
+                    "byEvents": False,
+                    "base64": False,
+                    "events": list(_WEBHOOK_EVENTS),
+                }
+            else:
+                body["webhook"] = {
+                    "url": webhook_url,
+                    "by_events": False,
+                    "events": list(_WEBHOOK_EVENTS),
+                }
         return self._request("POST", "/instance/create", json=body)
 
     def delete_instance(self, name: str) -> None:
@@ -151,21 +223,7 @@ class WhatsAppService:
         self._request("DELETE", f"/instance/logout/{name}")
 
     def set_webhook(self, name: str, url: str) -> None:
-        self._request(
-            "POST",
-            f"/webhook/set/{name}",
-            json={
-                "enabled": True,
-                "url": url,
-                "webhook_by_events": False,
-                "events": [
-                    "QRCODE_UPDATED",
-                    "CONNECTION_UPDATE",
-                    "MESSAGES_UPSERT",
-                    "MESSAGES_UPDATE",
-                ],
-            },
-        )
+        self._request("POST", f"/webhook/set/{name}", json=webhook_set_body(url))
 
     # ──────────────────────────────────────────────────────────
     # Messaging
@@ -415,15 +473,23 @@ class WhatsAppService:
             )
             return "daily_cap_reached"
 
-        payload = {
-            "number": self._to_jid(to_e164),
-            "options": {
+        if evolution_api_version() == 2:
+            payload: dict[str, Any] = {
+                "number": self._to_jid(to_e164),
+                "text": text,
                 "delay": 1200,
-                "presence": "composing",
                 "linkPreview": False,
-            },
-            "textMessage": {"text": text},
-        }
+            }
+        else:
+            payload = {
+                "number": self._to_jid(to_e164),
+                "options": {
+                    "delay": 1200,
+                    "presence": "composing",
+                    "linkPreview": False,
+                },
+                "textMessage": {"text": text},
+            }
         try:
             res = self._request("POST", f"/message/sendText/{name}", json=payload)
         except WhatsAppError as e:
@@ -499,17 +565,28 @@ class WhatsAppService:
                 kind, lead_id, file_name,
             )
             return "whatsapp_globally_disabled"
-        payload = {
-            "number": self._to_jid(to_e164),
-            "options": {"delay": 1200, "presence": "composing"},
-            "mediaMessage": {
+        if evolution_api_version() == 2:
+            payload: dict[str, Any] = {
+                "number":    self._to_jid(to_e164),
                 "mediatype": "document",
                 "mimetype":  "application/pdf",
                 "fileName":  file_name,
                 "media":     media_url,
                 "caption":   caption,
-            },
-        }
+                "delay":     1200,
+            }
+        else:
+            payload = {
+                "number": self._to_jid(to_e164),
+                "options": {"delay": 1200, "presence": "composing"},
+                "mediaMessage": {
+                    "mediatype": "document",
+                    "mimetype":  "application/pdf",
+                    "fileName":  file_name,
+                    "media":     media_url,
+                    "caption":   caption,
+                },
+            }
         try:
             res = self._request("POST", f"/message/sendMedia/{name}", json=payload)
         except WhatsAppError as e:

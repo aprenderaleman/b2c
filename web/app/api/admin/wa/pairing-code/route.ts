@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getEvolutionConfig } from "@/lib/evolution-api";
 
 /**
  * GET /api/admin/wa/pairing-code?number=491234567890&instance=Aprender-Aleman-v5&secret=<CRON_SECRET>
@@ -42,8 +43,9 @@ export async function GET(req: Request): Promise<Response> {
   }
   const number = rawNumber.replace(/^\+/, "");
 
-  const evoUrl = (process.env.EVOLUTION_API_URL ?? "").replace(/\/$/, "");
-  const evoKey = process.env.EVOLUTION_API_KEY;
+  const evoCfg = await getEvolutionConfig();
+  const evoUrl = evoCfg.url;
+  const evoKey = evoCfg.key;
   if (!evoUrl || !evoKey) {
     return NextResponse.json({ error: "evolution_env_missing" }, { status: 503 });
   }

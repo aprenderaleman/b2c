@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getEvolutionConfig } from "@/lib/evolution-api";
 
 /**
  * GET /api/admin/wa/evo-diag?mode=state|findall|find-msg|delete-session&...
@@ -56,8 +57,9 @@ async function probe(evoUrl: string, evoKey: string, p: Probe) {
 
 export async function GET(req: Request) {
   if (!authorised(req)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  const evoUrl = process.env.EVOLUTION_API_URL?.replace(/\/$/, "");
-  const evoKey = process.env.EVOLUTION_API_KEY;
+  const evoCfg = await getEvolutionConfig();
+  const evoUrl = evoCfg.url;
+  const evoKey = evoCfg.key;
   if (!evoUrl || !evoKey) return NextResponse.json({ error: "evolution_env_missing" }, { status: 503 });
 
   const url = new URL(req.url);
@@ -68,7 +70,51 @@ export async function GET(req: Request) {
   const digits = phone ? phone.replace(/\D/g, "") : null;
   const jid = digits ? `${digits}@s.whatsapp.net` : null;
 
+  // 2026-11-28: ?base=https://evolution2.aprender-aleman.de&v=2 → probar
+  // la instalación v2 PARALELA sin tocar system_config (misma API key).
+  // Solo se aceptan hosts *.aprender-aleman.de.
+  const baseOverride = url.searchParams.get("base");
+  let probeUrl = evoUrl;
+  let version: 1 | 2 = evoCfg.version;
+  if (baseOverride) {
+    try {
+      const u = new URL(baseOverride);
+      if (u.protocol !== "https:" || !u.hostname.endsWith(".aprender-aleman.de")) {
+        return NextResponse.json({ error: "base_not_allowed" }, { status: 400 });
+      }
+      probeUrl = `${u.protocol}//${u.host}`;
+    } catch {
+      return NextResponse.json({ error: "base_invalid" }, { status: 400 });
+    }
+  }
+  if (url.searchParams.get("v") === "2") version = 2;
+  if (url.searchParams.get("v") === "1") version = 1;
+
   const probes: Probe[] = [];
+  if (mode === "v2-check") {
+    // Smoke test de una instalación: raíz (devuelve version), instancias,
+    // estado de la instancia y config de webhook.
+    probes.push({ label: "root_version", method: "GET", path: `/` });
+    probes.push({ label: "fetchInstances", method: "GET", path: `/instance/fetchInstances` });
+    probes.push({ label: "connectionState", method: "GET", path: `/instance/connectionState/${encodeURIComponent(inst)}` });
+    probes.push({ label: "webhook_find", method: "GET", path: `/webhook/find/${encodeURIComponent(inst)}` });
+  }
+  if (mode === "send-text" && digits) {
+    // Envío de PRUEBA — solo para la matriz F3. Requiere ?confirm=1 y un
+    // texto; usa el cuerpo de la versión indicada. No pasa por los
+    // guardrails de lib/whatsapp.ts a propósito (está pausado todo), así
+    // que el destinatario debe ser SIEMPRE un número del equipo.
+    const text = url.searchParams.get("text") ?? "";
+    if (url.searchParams.get("confirm") !== "1" || text.length < 3) {
+      return NextResponse.json({ error: "send_requires_confirm_and_text" }, { status: 400 });
+    }
+    const { buildSendTextBody } = await import("@/lib/evolution-api");
+    probes.push({
+      label: `sendText_v${version}`, method: "POST",
+      path: `/message/sendText/${encodeURIComponent(inst)}`,
+      body: buildSendTextBody(version, digits, text),
+    });
+  }
   if (mode === "state" || mode === "all") {
     probes.push({ label: "connectionState", method: "GET", path: `/instance/connectionState/${encodeURIComponent(inst)}` });
     probes.push({ label: "fetchInstances", method: "GET", path: `/instance/fetchInstances?instanceName=${encodeURIComponent(inst)}` });
@@ -110,7 +156,11 @@ export async function GET(req: Request) {
   }
 
   const results = [];
-  for (const p of probes) results.push(await probe(evoUrl, evoKey, p));
+  for (const p of probes) results.push(await probe(probeUrl, evoKey, p));
 
-  return NextResponse.json({ ok: true, instance: inst, mode, results });
+  return NextResponse.json({
+    ok: true, instance: inst, mode, version,
+    base: probeUrl.replace(/^https?:\/\//, ""), base_source: baseOverride ? "override" : evoCfg.source,
+    results,
+  });
 }

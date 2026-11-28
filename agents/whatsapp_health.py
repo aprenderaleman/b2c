@@ -50,7 +50,9 @@ def _active_instance() -> str:
 
 
 def _evolution_client() -> httpx.Client:
-    base = os.environ.get("EVOLUTION_API_URL", "http://localhost:8080").rstrip("/")
+    # URL vía adaptador (system_config → env) para seguir al cutover v2.
+    from agents.whatsapp_service import _evolution_base_url
+    base = _evolution_base_url()
     key  = os.environ.get("EVOLUTION_API_KEY", "")
     return httpx.Client(base_url=base, headers={"apikey": key}, timeout=15.0)
 
@@ -86,6 +88,11 @@ def tick_webhook_self_heal() -> dict:
         with _evolution_client() as ev:
             r = ev.get(f"/webhook/find/{instance}")
             current = r.json() if r.status_code == 200 else {}
+            # v2 puede envolver la config en {"webhook": {...}}
+            if isinstance(current, dict) and isinstance(current.get("webhook"), dict):
+                current = current["webhook"]
+            if not isinstance(current, dict):
+                current = {}
     except Exception as e:                              # noqa: BLE001
         log.warning("[webhook_heal] could not fetch current config: %s", e)
         return {"error": str(e)[:120]}
@@ -105,14 +112,8 @@ def tick_webhook_self_heal() -> dict:
     )
     try:
         with _evolution_client() as ev:
-            payload = {
-                "url":               expected["url"],
-                "enabled":           True,
-                "webhook_by_events": False,
-                "webhook_base64":    False,
-                "events":            expected["events"],
-            }
-            ev.post(f"/webhook/set/{instance}", json=payload)
+            from agents.whatsapp_service import webhook_set_body
+            ev.post(f"/webhook/set/{instance}", json=webhook_set_body(expected["url"]))
         return {"ok": True, "drift": True, "reapplied": True}
     except Exception as e:                              # noqa: BLE001
         log.error("[webhook_heal] re-apply failed: %s", e)
