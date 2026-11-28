@@ -116,7 +116,33 @@ export async function POST(req: Request): Promise<Response> {
 
   for (const ack of acks) {
     const row = byMsgId.get(ack.id);
-    if (!row) { unknown++; continue; }
+    if (!row) {
+      // Mensaje que no registró lib/whatsapp.ts (Stiv/Python, manual desde
+      // el móvil, pruebas F3, o ack que llegó antes del insert). Creamos
+      // la fila mínima para que TODO lo que sale por este número quede
+      // medido. Solo mensajes propios (fromMe) con número resoluble.
+      if (ack.fromMe === false || !ack.remoteJid || !/@s\.whatsapp\.net$/.test(ack.remoteJid)) { unknown++; continue; }
+      const digits = ack.remoteJid.split("@")[0].replace(/\D/g, "");
+      if (!digits) { unknown++; continue; }
+      const rank = ACK_RANK[ack.status];
+      const { error: insErr } = await sb.from("wa_delivery_tracking").upsert({
+        wa_message_id: ack.id,
+        phone_e164:    `+${digits}`,
+        instance:      instance ?? "unknown",
+        kind:          "untracked",
+        original_text: "",
+        last_status:   ack.status === "ERROR" ? "PENDING" : ack.status,
+        delivered_at:  rank >= ACK_RANK.DELIVERY_ACK ? nowIso : null,
+        failed_at:     ack.status === "ERROR" ? nowIso : null,
+        fail_reason:   ack.status === "ERROR" ? "ack_error" : null,
+        last_checked_at: nowIso,
+        check_count:   1,
+        context: { first_ack: ack.status, last_ack: ack.status, last_ack_at: nowIso, ack_instance: instance, ack_via: "webhook", created_by: "ack_webhook" },
+      }, { onConflict: "wa_message_id", ignoreDuplicates: true });
+      if (insErr) console.warn("[evolution-webhook] untracked insert failed for", ack.id, insErr.message);
+      else updated++;
+      continue;
+    }
 
     const current = (row.last_status as AckStatus) ?? "PENDING";
     const currentRank = ACK_RANK[current] ?? 0;
