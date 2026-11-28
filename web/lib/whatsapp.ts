@@ -449,6 +449,30 @@ async function bumpSetterDailyCount(): Promise<void> {
   }
 }
 
+/** Pausa global de envíos automáticos (Gelfis 2026-11-28, mientras se
+ *  resuelve "Esperando el mensaje"). A diferencia del kill switch,
+ *  aplica TAMBIÉN al canal setter y devuelve una reason con prefijo
+ *  `setter_daily_cap` para que los helpers de stash manden el texto al
+ *  panel pending-manual en vez de perderlo. Config:
+ *  system_config.wa_auto_paused = "true". Cache 30s. */
+let _pausedCache: { value: boolean; ts: number } | null = null;
+export async function isWaAutoPaused(): Promise<boolean> {
+  const now = Date.now();
+  if (_pausedCache && now - _pausedCache.ts < 30_000) return _pausedCache.value;
+  try {
+    const { supabaseAdmin } = await import("./supabase");
+    const sb = supabaseAdmin();
+    const { data } = await sb.from("system_config").select("value").eq("key", "wa_auto_paused").maybeSingle();
+    const raw = String((data as { value?: unknown } | null)?.value ?? "").trim().toLowerCase();
+    const value = raw === "true" || raw === "1";
+    _pausedCache = { value, ts: now };
+    return value;
+  } catch {
+    return _pausedCache?.value ?? false;
+  }
+}
+export const WA_PAUSED_REASON = "setter_daily_cap:wa_auto_paused";
+
 let _setterInstanceCache: { value: string | null; ts: number } | null = null;
 async function getSetterInstance(): Promise<string | null> {
   const now = Date.now();
@@ -563,6 +587,12 @@ export async function sendWhatsappText(
   // y no le aplica el kill switch global (que protege el canal
   // principal). Blocklist, dedup y separación mínima siguen aplicando.
   const setterInstance = opts.channel === "setter" ? await getSetterInstance() : null;
+
+  // Pausa global (aplica a todos los canales; solo bypassKillSwitch la salta).
+  if (!opts.bypassKillSwitch && await isWaAutoPaused()) {
+    console.warn(`[whatsapp] wa_auto_paused — kind=${opts.kind} va al panel manual`);
+    return { ok: false, reason: WA_PAUSED_REASON };
+  }
 
   // Cap diario PROPIO del número en warm-up (Gelfis 2026-10-26). Los
   // kinds del setter están en ALLOWED_WA_KINDS y por eso se saltan los
@@ -792,6 +822,9 @@ export async function sendWhatsappDocument(
   if (docKillMode !== "off") {
     return { ok: false, reason: "whatsapp_globally_disabled" };
   }
+  if (await isWaAutoPaused()) {
+    return { ok: false, reason: WA_PAUSED_REASON };
+  }
 
   const baseUrl = process.env.AGENTS_BASE_URL?.replace(/\/$/, "");
   const secret  = process.env.AGENTS_INTERNAL_SECRET;
@@ -854,6 +887,9 @@ export async function sendWhatsappAudio(
   if (isWhatsappBlocked(phoneE164)) {
     console.warn("[whatsapp] número en blocklist, audio suprimido:", phoneE164);
     return { ok: false, reason: "blocklisted" };
+  }
+  if (!opts.bypassKillSwitch && await isWaAutoPaused()) {
+    return { ok: false, reason: WA_PAUSED_REASON };
   }
   const killMode = await getWhatsappDisableMode();
   if (killMode !== "off" && !opts.bypassKillSwitch) {

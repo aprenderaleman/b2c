@@ -74,6 +74,12 @@ async function run(req: Request): Promise<Response> {
   if (!kv.wa_warmup_started_at || !kv.wa_setter_instance) {
     return NextResponse.json({ ok: true, skipped: "no_active_warmup" });
   }
+  // Pausa global de envíos (2026-11-28): no tocar caps mientras dure,
+  // para que un cap=0 manual no sea restaurado por la rampa.
+  const { data: pausedRow } = await sb.from("system_config").select("value").eq("key", "wa_auto_paused").maybeSingle();
+  if (String((pausedRow as { value?: unknown } | null)?.value ?? "").toLowerCase() === "true") {
+    return NextResponse.json({ ok: true, skipped: "wa_auto_paused" });
+  }
 
   const startedAt = new Date(kv.wa_warmup_started_at);
   if (isNaN(startedAt.getTime())) {
