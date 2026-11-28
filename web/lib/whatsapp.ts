@@ -233,6 +233,19 @@ function isBerlinNight(): boolean {
  * Durante warm-up el cap efectivo es min(hora_normal, día_warmup / 10).
  */
 let _hourlyCapCache: { limit: number; sent: number; ts: number } | null = null;
+/**
+ * Parsea un cap de system_config. BUG 2026-11-28: el patrón
+ * `parseInt(x) || default` convertía "0" en el default (0 es falsy), así
+ * que poner un cap a 0 para frenar envíos lo dejaba en 30/300. Ahora
+ * "0" significa 0 (bloqueo total); solo vacío/no numérico usa el default.
+ */
+function parseCap(raw: string | undefined | null, fallback: number): number {
+  const s = String(raw ?? "").trim();
+  if (s === "") return fallback;
+  const n = parseInt(s, 10);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
 async function getHourlySendState(): Promise<{ limit: number; sent: number }> {
   const now = Date.now();
   if (_hourlyCapCache && now - _hourlyCapCache.ts < 30_000) {
@@ -245,7 +258,7 @@ async function getHourlySendState(): Promise<{ limit: number; sent: number }> {
       .from("system_config").select("key,value")
       .in("key", ["wa_hourly_send_cap", "wa_warmup_day"]);
     const cfg = new Map((rows ?? []).map(r => [r.key as string, r.value as string]));
-    const baseHourly = parseInt(cfg.get("wa_hourly_send_cap") ?? "25", 10) || 25;
+    const baseHourly = parseCap(cfg.get("wa_hourly_send_cap"), 25);
     const warmupDay = parseInt(cfg.get("wa_warmup_day") ?? "", 10);
     // Durante warm-up: diario / ~10 horas de ventana = cap/hora derivado.
     let effectiveHourly = baseHourly;
@@ -282,7 +295,7 @@ async function getDailySendState(): Promise<{ limit: number; sent: number }> {
       .from("system_config").select("key,value")
       .in("key", ["wa_daily_send_cap", "wa_warmup_day"]);
     const cfg = new Map((rows ?? []).map(r => [r.key as string, r.value as string]));
-    const baseCap = parseInt(cfg.get("wa_daily_send_cap") ?? "300", 10) || 300;
+    const baseCap = parseCap(cfg.get("wa_daily_send_cap"), 300);
     const warmupDay = parseInt(cfg.get("wa_warmup_day") ?? "", 10);
     // Warm-up post-ban (Gelfis 2026-09-29 tras caída v4): rampa gradual
     // en vez de saltos. Cada día suma 50 respecto al anterior, plateau
@@ -425,7 +438,7 @@ async function getSetterDailyState(): Promise<{ sent: number; limit: number }> {
       .from("system_config").select("key,value")
       .in("key", ["wa_setter_daily_cap", SETTER_SENT_KEY]);
     const cfg = new Map((rows ?? []).map(r => [r.key as string, String(r.value ?? "")]));
-    const limit = parseInt(cfg.get("wa_setter_daily_cap") ?? "30", 10) || 30;
+    const limit = parseCap(cfg.get("wa_setter_daily_cap"), 30);
     const raw = cfg.get(SETTER_SENT_KEY) ?? "";
     const [day, n] = raw.split(":");
     const sent = day === berlinDayKey() ? (parseInt(n ?? "0", 10) || 0) : 0;
