@@ -250,7 +250,11 @@ services:
     environment:
       # Inside the container, Evolution is reachable via the service DNS name
       - EVOLUTION_API_URL=http://evolution_api:8080
-      - AGENTS_WEBHOOK_URL=https://${AGENTS_DOMAIN}/webhook/whatsapp
+      # 2026-11-28: URL interna por IP (red coolify). La pública fallaba con
+      # ECONNREFUSED (hairpin a coolify-proxy 10.0.1.6, que ahora es .4) y
+      # Evolution v1.8 rechaza nombres DNS sin TLD, así que no sirve
+      # http://agents_webhook:8000. El self-heal Python aplica ESTA URL.
+      - AGENTS_WEBHOOK_URL=http://10.0.1.5:8000/webhook/whatsapp
       - WEBHOOK_HOST=0.0.0.0
       - WEBHOOK_PORT=8000
     depends_on:
@@ -280,6 +284,9 @@ services:
     env_file: ../.env
     environment:
       - EVOLUTION_API_URL=http://evolution_api:8080
+      # Misma URL que agents_webhook: el tick_webhook_self_heal del
+      # scheduler la impone en Evolution cada 10 min (2026-11-28).
+      - AGENTS_WEBHOOK_URL=http://10.0.1.5:8000/webhook/whatsapp
     depends_on:
       agents_webhook: { condition: service_started }
     networks:
