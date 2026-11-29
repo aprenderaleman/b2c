@@ -127,6 +127,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "du oder Sie?",
+        image: "/presentaciones/a0-dusie.webp",
         subtitle: "La gran diferencia",
         blocks: [
           { k: "cards", items: [["du", "amigos, familia, gente joven"], ["Sie", "trabajo, desconocidos, formal"]] },
@@ -147,6 +148,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "Ein Gespräch",
+        image: "/presentaciones/a0-gespraech.webp",
         subtitle: "Una conversación",
         blocks: [{
           k: "dialog", lines: [
@@ -171,6 +173,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         variant: "end",
+        image: "/presentaciones/a0-end.webp",
         title: "Geschafft! 🎉",
         subtitle: "¡Lo lograste!",
         blocks: [
@@ -189,7 +192,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
     title: "Deine ersten Sätze",
     subtitle: "«Ich lerne Deutsch» · «Wir wohnen in Berlin»",
     slides: [
-      { variant: "cover", title: "Deine ersten Sätze", subtitle: "«Ich lerne Deutsch» · «Wir wohnen in Berlin»", eyebrow: "Clase de prueba · A1" },
+      { variant: "cover", title: "Deine ersten Sätze", subtitle: "«Ich lerne Deutsch» · «Wir wohnen in Berlin»", eyebrow: "Clase de prueba · A1", image: "/presentaciones/a1-cover.webp" },
       {
         title: "Die Formel",
         subtitle: "La fórmula",
@@ -261,6 +264,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "Ein Gespräch",
+        image: "/presentaciones/a1-gespraech.webp",
         subtitle: "Una conversación",
         blocks: [{
           k: "dialog", lines: [
@@ -275,6 +279,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "Jetzt du! 😁",
+        image: "/presentaciones/a1-jetztdu.webp",
         subtitle: "Traduce al alemán",
         blocks: [
           { k: "list", ordered: true, items: ["Yo vengo de España.", "Tú vives en Alemania.", "Nosotros aprendemos alemán."] },
@@ -287,6 +292,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         variant: "end",
+        image: "/presentaciones/a1-end.webp",
         title: "Geschafft! 🎉",
         subtitle: "¡Lo lograste!",
         blocks: [
@@ -334,6 +340,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "haben oder sein?",
+        image: "/presentaciones/a2-habensein.webp",
         blocks: [
           { k: "cards", items: [
             ["haben", "la mayoría de los verbos — Ich habe gegessen."],
@@ -355,6 +362,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "sein — Bewegung",
+        image: "/presentaciones/a2-sein.webp",
         blocks: [
           { k: "pairs", big: true, items: [
             ["Ich bin nach Berlin gefahren.", "Fui a Berlín."],
@@ -393,6 +401,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         variant: "end",
+        image: "/presentaciones/a2-end.webp",
         title: "Geschafft! 🎉",
         subtitle: "¡Lo lograste!",
         blocks: [
@@ -412,9 +421,10 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
     title: "Relativsätze",
     subtitle: "«Das ist das Buch, das ich lese»",
     slides: [
-      { variant: "cover", title: "Relativsätze", subtitle: "«Das ist das Buch, das ich lese»", eyebrow: "Clase de prueba · B1" },
+      { variant: "cover", title: "Relativsätze", subtitle: "«Das ist das Buch, das ich lese»", eyebrow: "Clase de prueba · B1", image: "/presentaciones/b1-cover.webp" },
       {
         title: "Was ist ein Relativsatz?",
+        image: "/presentaciones/b1-relativ.webp",
         subtitle: "Una frase que da más información sobre un sustantivo",
         blocks: [
           { k: "p", text: "Der Mann ist mein Vater. + Der Mann steht dort." },
@@ -503,6 +513,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "Ein kurzer Text",
+        image: "/presentaciones/b1-text.webp",
         subtitle: "Un texto",
         blocks: [{
           k: "p",
@@ -527,6 +538,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         variant: "end",
+        image: "/presentaciones/b1-end.webp",
         title: "Geschafft! 🎉",
         subtitle: "¡Lo lograste!",
         blocks: [
@@ -546,7 +558,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
     title: "Professionell auftreten im Vorstellungsgespräch",
     subtitle: "Probestunde Deutsch B2",
     slides: [
-      { variant: "cover", title: "Professionell auftreten im Vorstellungsgespräch", subtitle: "Probestunde Deutsch B2", eyebrow: "Clase de prueba · B2" },
+      { variant: "cover", title: "Professionell auftreten im Vorstellungsgespräch", subtitle: "Probestunde Deutsch B2", eyebrow: "Clase de prueba · B2", image: "/presentaciones/b2-cover.webp" },
       {
         title: "Ziele der Stunde",
         subtitle: "Was du heute kannst — in nur einer Stunde",
@@ -615,6 +627,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "Jetzt du! — Roleplay",
+        image: "/presentaciones/b2-dialog.webp",
         eyebrow: "Sektion 6 · ca. 4 Min.",
         subtitle: "Der Lehrer übernimmt die Rolle der Personalerin",
         blocks: [
@@ -628,6 +641,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "Bonus: Fragen an den Arbeitgeber",
+        image: "/presentaciones/b2-bonus.webp",
         eyebrow: "Sektion 7 · ca. 1 Min.",
         blocks: [
           { k: "cards", items: [
@@ -640,6 +654,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         variant: "end",
+        image: "/presentaciones/b2-end.webp",
         title: "Geschafft! 🎉",
         subtitle: "Das hast du heute gelernt und geübt",
         blocks: [
@@ -662,7 +677,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
     title: "Dein Weg zum präzisen Deutsch",
     subtitle: "Probestunde Deutsch C1",
     slides: [
-      { variant: "cover", title: "Dein Weg zum präzisen, fast muttersprachlichen Deutsch", subtitle: "Probestunde Deutsch C1", eyebrow: "Clase de prueba · C1" },
+      { variant: "cover", title: "Dein Weg zum präzisen, fast muttersprachlichen Deutsch", subtitle: "Probestunde Deutsch C1", eyebrow: "Clase de prueba · C1", image: "/presentaciones/c1-cover.webp" },
       {
         title: "Ziele der Stunde",
         subtitle: "Was du heute erreichst",
@@ -677,6 +692,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "Diagnose: Freies Sprechen",
+        image: "/presentaciones/c1-diagnose.webp",
         eyebrow: "Sektion 2 · ca. 3 Min.",
         subtitle: "2 Minuten ohne Unterbrechung",
         blocks: [
@@ -727,6 +743,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "Diskussion & Argumentation",
+        image: "/presentaciones/c1-debatte.webp",
         eyebrow: "Sektion 5 · ca. 4 Min.",
         subtitle: "Homeoffice — Fluch oder Segen für die Arbeitswelt?",
         blocks: [{
@@ -765,6 +782,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         variant: "end",
+        image: "/presentaciones/c1-end.webp",
         title: "Geschafft! 🎉",
         subtitle: "Vom funktionalen C1 zum präzisen C1",
         blocks: [

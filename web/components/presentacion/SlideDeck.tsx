@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Block, Deck, Slide } from "@/lib/trial-decks";
 
 /**
@@ -70,7 +70,7 @@ export function SlideDeck({ deck }: { deck: Deck }) {
       style={{ "--accent": deck.accent } as CSSProperties}
     >
       <style>{`
-        @keyframes deckIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+        @keyframes deckIn { from { opacity: 0; } to { opacity: 1; } }
         .deck-in { animation: deckIn .35s ease-out both; }
         @media (prefers-reduced-motion: reduce) { .deck-in { animation: none; } }
       `}</style>
@@ -111,6 +111,60 @@ function Watermark({ label }: { label: string }) {
   );
 }
 
+/**
+ * Ajuste automático (Gelfis 2026-11-30: "hay diapositivas que no se ven
+ * enteras"). Si el contenido no cabe en el área disponible, lo reduce
+ * hasta que entre entero — en una presentación no hay scroll. Mide de
+ * nuevo al cambiar de paso/diapositiva y cuando cargan fuentes o
+ * imágenes (ResizeObserver sobre el contenido; la escala por transform
+ * no cambia su tamaño de layout, así que no hay bucle).
+ */
+function FitBox({ children, center = false, measureKey }: { children: ReactNode; center?: boolean; measureKey?: unknown }) {
+  const outerRef = useRef<HTMLDivElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+
+  // Estilo aplicado directamente al DOM (no estado de React): para medir
+  // la altura NATURAL hay que quitar la escala y el min-height escalado,
+  // medir y volver a aplicar, todo en el mismo tick.
+  const measure = useCallback(() => {
+    const outer = outerRef.current, inner = innerRef.current;
+    if (!outer || !inner) return;
+    inner.style.transform = "";
+    inner.style.width = "";
+    inner.style.minHeight = "";
+    const avail = outer.clientHeight;
+    const need = inner.scrollHeight;
+    if (need > avail + 1) {
+      const s = Math.max(0.5, avail / need);
+      inner.style.transformOrigin = "top left";
+      inner.style.transform = `scale(${s})`;
+      inner.style.width = `${100 / s}%`;
+      inner.style.minHeight = `${100 / s}%`;
+    }
+  }, []);
+
+  // Se re-mide en cada paso revelado (measureKey) de forma síncrona…
+  useLayoutEffect(() => { measure(); }, [measure, measureKey]);
+
+  // …y cuando cargan fuentes o imágenes (puede llegar con retraso).
+  useEffect(() => {
+    const inner = innerRef.current, outer = outerRef.current;
+    if (!inner || !outer) return;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(outer);
+    document.fonts?.ready.then(() => measure()).catch(() => {});
+    return () => ro.disconnect();
+  }, [measure]);
+
+  return (
+    <div ref={outerRef} className="h-full w-full overflow-hidden">
+      <div ref={innerRef} className={`min-h-full flex flex-col ${center ? "justify-center" : ""}`}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function SlideView({ slide, step, label }: { slide: Slide; step: number; label: string }) {
   // ── Portada / cierre: ilustración a pantalla completa ──
   if (slide.variant === "cover" || slide.variant === "end") {
@@ -124,15 +178,17 @@ function SlideView({ slide, step, label }: { slide: Slide; step: number; label: 
         {/* Velo para que el texto lea bien sobre la ilustración. */}
         <div className="absolute inset-0 bg-gradient-to-r from-[#0F2847] via-[#0F2847]/85 to-[#0F2847]/10" />
         <div className="absolute left-0 top-0 h-full w-2" style={{ background: "var(--accent)" }} />
-        <div className="relative h-full flex flex-col justify-center px-24 max-w-[820px]">
-          {slide.eyebrow && <div className="deck-in text-[18px] font-semibold uppercase tracking-[0.2em] mb-6" style={{ color: "var(--accent)" }}>{slide.eyebrow}</div>}
-          <h1 className={`deck-in ${isCover ? "text-[68px]" : "text-[64px]"} leading-[1.05] font-extrabold tracking-tight`} style={{ textWrap: "balance" }}>{slide.title}</h1>
-          {slide.subtitle && <p className="deck-in mt-5 text-[28px] text-white/75">{slide.subtitle}</p>}
-          {!isCover && (
-            <div className="mt-8 flex flex-col gap-5">
-              {(slide.blocks ?? []).map((b, idx) => <BlockView key={idx} b={b} />)}
-            </div>
-          )}
+        <div className="relative h-full px-24 py-14 max-w-[820px]">
+          <FitBox center>
+            {slide.eyebrow && <div className="deck-in text-[18px] font-semibold uppercase tracking-[0.2em] mb-6" style={{ color: "var(--accent)" }}>{slide.eyebrow}</div>}
+            <h1 className={`deck-in ${isCover ? "text-[68px]" : "text-[64px]"} leading-[1.05] font-extrabold tracking-tight`} style={{ textWrap: "balance" }}>{slide.title}</h1>
+            {slide.subtitle && <p className="deck-in mt-5 text-[28px] text-white/75">{slide.subtitle}</p>}
+            {!isCover && (
+              <div className="mt-8 flex flex-col gap-5">
+                {(slide.blocks ?? []).map((b, idx) => <BlockView key={idx} b={b} />)}
+              </div>
+            )}
+          </FitBox>
         </div>
         <Watermark label={label} />
       </div>
@@ -145,20 +201,22 @@ function SlideView({ slide, step, label }: { slide: Slide; step: number; label: 
   return (
     <div className="absolute inset-0 flex">
       <div className="absolute left-0 top-0 h-full w-2 z-10" style={{ background: "var(--accent)" }} />
-      <div className={`${split ? "w-[62%]" : "w-full"} h-full flex flex-col px-20 pt-16 pb-16`}>
-        {slide.eyebrow && <div className="text-[15px] font-semibold uppercase tracking-[0.18em] mb-3" style={{ color: "var(--accent)" }}>{slide.eyebrow}</div>}
-        <h2 className="deck-in text-[48px] leading-tight font-extrabold tracking-tight" style={{ textWrap: "balance" }}>{slide.title}</h2>
-        {slide.subtitle && <p className="deck-in mt-2 text-[24px] text-white/60">{slide.subtitle}</p>}
-        <div className="mt-9 flex-1 flex flex-col gap-6 min-h-0">
-          {visible.map((b, idx) => (
-            <div key={idx} className={`deck-in ${b.k === "tip" ? "mt-auto" : ""}`}>
-              {(b.step ?? 0) > 0 && (
-                <div className="mb-2 text-[14px] font-bold uppercase tracking-[0.18em]" style={{ color: "var(--accent)" }}>✓ Lösung — solución</div>
-              )}
-              <BlockView b={b} />
-            </div>
-          ))}
-        </div>
+      <div className={`${split ? "w-[62%]" : "w-full"} h-full px-20 pt-16 pb-16`}>
+        <FitBox measureKey={step}>
+          {slide.eyebrow && <div className="text-[15px] font-semibold uppercase tracking-[0.18em] mb-3" style={{ color: "var(--accent)" }}>{slide.eyebrow}</div>}
+          <h2 className="deck-in text-[48px] leading-tight font-extrabold tracking-tight" style={{ textWrap: "balance" }}>{slide.title}</h2>
+          {slide.subtitle && <p className="deck-in mt-2 text-[24px] text-white/60">{slide.subtitle}</p>}
+          <div className="mt-9 flex-1 flex flex-col gap-6">
+            {visible.map((b, idx) => (
+              <div key={idx} className={`deck-in ${b.k === "tip" ? "mt-auto" : ""}`}>
+                {(b.step ?? 0) > 0 && (
+                  <div className="mb-2 text-[14px] font-bold uppercase tracking-[0.18em]" style={{ color: "var(--accent)" }}>✓ Lösung — solución</div>
+                )}
+                <BlockView b={b} />
+              </div>
+            ))}
+          </div>
+        </FitBox>
       </div>
       {split && (
         <div className="relative w-[38%] h-full">
