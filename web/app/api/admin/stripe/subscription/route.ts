@@ -24,6 +24,12 @@ import { getStripeClient } from "@/lib/stripe";
  *         (hosted_invoice_url), intentos y próximo reintento. No exige una
  *         suscripción "active": sirve justo cuando está past_due (cobro
  *         fallido) y hay que mandarle el enlace al alumno. Solo lectura.
+ *   { action: "void_invoices", invoiceIds }
+ *       → ANULA facturas abiertas que no son deuda real (restos de
+ *         suscripciones ya canceladas). Solo anula si la factura está
+ *         "open" y su suscripción NO está viva (active/past_due/trialing/
+ *         unpaid/paused): una factura de una suscripción en curso es un
+ *         cobro pendiente de verdad y no se toca. No mueve dinero.
  *   { action: "history", email }
  *       → historial completo del cliente para auditorías: suscripciones
  *         (todas), facturas (todas, con su estado) y cargos (con reembolsos
@@ -39,6 +45,8 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("inspect"),   account: z.enum(["us", "de"]).default("us"), email: z.string().email() }),
   z.object({ action: z.literal("open_invoices"), account: z.enum(["us", "de"]).default("us"), email: z.string().email() }),
   z.object({ action: z.literal("history"),   account: z.enum(["us", "de"]).default("us"), email: z.string().email() }),
+  z.object({ action: z.literal("void_invoices"), account: z.enum(["us", "de"]).default("us"),
+             invoiceIds: z.array(z.string().regex(/^in_[A-Za-z0-9]+$/)).min(1).max(20) }),
   z.object({ action: z.literal("charge"),    account: z.enum(["us", "de"]).default("us"), chargeId: z.string().regex(/^(ch|py)_[A-Za-z0-9]+$/) }),
   z.object({ action: z.literal("set_price"), account: z.enum(["us", "de"]).default("us"), email: z.string().email(),
              amountCents: z.number().int().min(1000).max(200_000), nickname: z.string().trim().min(1).max(80).optional() }),
@@ -100,6 +108,29 @@ export async function POST(req: Request) {
         if (invoices.data.length === 0) out.push({ customerId: c.id, invoiceId: null, subscriptions: subs.data.map(x => ({ id: x.id, status: x.status })) });
       }
       return NextResponse.json({ ok: true, email: b.email, customers: customers.data.length, openInvoices: out.filter(o => o.invoiceId), other: out.filter(o => !o.invoiceId) });
+    }
+
+    if (b.action === "void_invoices") {
+      const LIVE = new Set(["active", "past_due", "trialing", "unpaid", "paused", "incomplete"]);
+      const results: Array<Record<string, unknown>> = [];
+      for (const id of b.invoiceIds) {
+        try {
+          const inv = await stripe.invoices.retrieve(id);
+          const subId = (inv as unknown as { parent?: { subscription_details?: { subscription?: string } } }).parent?.subscription_details?.subscription
+            ?? (inv as unknown as { subscription?: string | null }).subscription ?? null;
+          const base = { id, number: inv.number, amountDueCents: inv.amount_due, created: new Date(inv.created * 1000).toISOString().slice(0, 10) };
+          if (inv.status !== "open") { results.push({ ...base, ok: false, status: inv.status, reason: "no está abierta" }); continue; }
+          if (subId) {
+            const sub = await stripe.subscriptions.retrieve(subId);
+            if (LIVE.has(sub.status)) { results.push({ ...base, ok: false, status: inv.status, reason: `su suscripción sigue viva (${sub.status})` }); continue; }
+          }
+          const voided = await stripe.invoices.voidInvoice(id);
+          results.push({ ...base, ok: voided.status === "void", status: voided.status });
+        } catch (e) {
+          results.push({ id, ok: false, reason: e instanceof Error ? e.message : "error" });
+        }
+      }
+      return NextResponse.json({ ok: results.every(r => r.ok), results });
     }
 
     if (b.action === "charge") {
