@@ -61,6 +61,12 @@ def _evolution_base_url() -> str:
     Solo acepta http(s)://."""
     try:
         from agents.shared.db import get_config
+        # 2026-11-29: dentro del VPS la URL pública no es alcanzable (hairpin
+        # roto). evolution_api_url_internal (p.ej. http://evolution2_api:8080)
+        # tiene prioridad para los agentes; Vercel sigue usando la pública.
+        internal = (get_config("evolution_api_url_internal") or "").strip()
+        if internal.startswith(("http://", "https://")):
+            return internal.rstrip("/")
         raw = (get_config("evolution_api_url") or "").strip()
         if raw.startswith(("http://", "https://")):
             return raw.rstrip("/")
