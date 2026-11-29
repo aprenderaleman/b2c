@@ -10,7 +10,7 @@
 
 export type DeckLevel = "a0" | "a1" | "a2" | "b1" | "b2" | "c1";
 
-export type Block =
+export type BlockBase =
   /** Párrafo normal. */
   | { k: "p"; text: string }
   /** Pares alemán → español (vocabulario, ejemplos). `big` = frase grande. */
@@ -32,6 +32,10 @@ export type Block =
   /** Huecos para que el alumno complete (ejercicio). */
   | { k: "blanks"; items: string[] };
 
+/** step > 0 → el bloque aparece al pulsar "siguiente" (revelado paso a
+ *  paso dentro de la misma diapositiva, p. ej. la solución). */
+export type Block = BlockBase & { step?: number };
+
 export type Slide = {
   title: string;
   subtitle?: string;
@@ -40,6 +44,9 @@ export type Slide = {
   /** cover = portada; end = cierre. */
   variant?: "cover" | "end";
   blocks?: Block[];
+  /** Ilustración (ruta pública, p. ej. /presentaciones/a0-cover.webp). En
+   *  cover/end va de fondo; en el resto, a la derecha (diseño dividido). */
+  image?: string;
 };
 
 export type Deck = {
@@ -47,6 +54,8 @@ export type Deck = {
   label: string;        // "A1"
   title: string;
   subtitle: string;
+  /** Color de acento del nivel (mismo criterio que las tarjetas de Cursos). */
+  accent: string;
   slides: Slide[];
 };
 
@@ -56,11 +65,12 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
   // ─────────────────────────── A0 ───────────────────────────
   a0: {
     level: "a0",
+    accent: "#2DD4BF",
     label: "A0",
     title: "Deine erste Vorstellung",
     subtitle: "Tu primera presentación en alemán",
     slides: [
-      { variant: "cover", title: "Deine erste Vorstellung", subtitle: "Tu primera presentación en alemán", eyebrow: "Clase de prueba · A0" },
+      { variant: "cover", title: "Deine erste Vorstellung", subtitle: "Tu primera presentación en alemán", eyebrow: "Clase de prueba · A0", image: "/presentaciones/a0-cover.webp" },
       {
         title: "Die Personalpronomen",
         subtitle: "Los pronombres",
@@ -174,6 +184,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
   // ─────────────────────────── A1 ───────────────────────────
   a1: {
     level: "a1",
+    accent: "#34D399",
     label: "A1",
     title: "Deine ersten Sätze",
     subtitle: "«Ich lerne Deutsch» · «Wir wohnen in Berlin»",
@@ -265,7 +276,14 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       {
         title: "Jetzt du! 😁",
         subtitle: "Traduce al alemán",
-        blocks: [{ k: "list", ordered: true, items: ["Yo vengo de España.", "Tú vives en Alemania.", "Nosotros aprendemos alemán."] }],
+        blocks: [
+          { k: "list", ordered: true, items: ["Yo vengo de España.", "Tú vives en Alemania.", "Nosotros aprendemos alemán."] },
+          { k: "pairs", big: true, step: 1, items: [
+            ["Ich komme aus Spanien.", "✓"],
+            ["Du wohnst in Deutschland.", "✓"],
+            ["Wir lernen Deutsch.", "✓"],
+          ] },
+        ],
       },
       {
         variant: "end",
@@ -283,11 +301,12 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
   // ─────────────────────────── A2 ───────────────────────────
   a2: {
     level: "a2",
+    accent: "#38BDF8",
     label: "A2",
     title: "Das Perfekt",
     subtitle: "«Ich habe meine Hausaufgabe gemacht» 🎉",
     slides: [
-      { variant: "cover", title: "Das Perfekt", subtitle: "«Ich habe meine Hausaufgabe gemacht» 🎉", eyebrow: "Clase de prueba · A2" },
+      { variant: "cover", title: "Das Perfekt", subtitle: "«Ich habe meine Hausaufgabe gemacht» 🎉", eyebrow: "Clase de prueba · A2", image: "/presentaciones/a2-cover.webp" },
       {
         title: "Die Formel",
         subtitle: "El Perfekt tiene siempre dos partes",
@@ -347,6 +366,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       },
       {
         title: "Ein Gespräch",
+        image: "/presentaciones/a2-cover.webp",
         subtitle: "Una conversación",
         blocks: [{
           k: "dialog", lines: [
@@ -363,19 +383,13 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
         subtitle: "Pasa estas 3 frases de presente a Perfekt",
         blocks: [
           { k: "blanks", items: ["Ich lerne Deutsch. →", "Ich mache Sport. →", "Ich fahre nach Berlin. →"] },
-          { k: "tip", text: "Piensa: ¿haben o sein?" },
-        ],
-      },
-      {
-        title: "Lösung",
-        subtitle: "Solución",
-        blocks: [{
-          k: "pairs", big: true, items: [
+          { k: "pairs", big: true, step: 1, items: [
             ["Ich habe Deutsch gelernt.", "acción → haben"],
             ["Ich habe Sport gemacht.", "acción → haben"],
             ["Ich bin nach Berlin gefahren.", "movimiento → sein"],
-          ],
-        }],
+          ] },
+          { k: "tip", text: "Piensa: ¿haben o sein?" },
+        ],
       },
       {
         variant: "end",
@@ -393,6 +407,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
   // ─────────────────────────── B1 ───────────────────────────
   b1: {
     level: "b1",
+    accent: "#A78BFA",
     label: "B1",
     title: "Relativsätze",
     subtitle: "«Das ist das Buch, das ich lese»",
@@ -497,24 +512,18 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
       {
         title: "Jetzt du! 🎤",
         subtitle: "Une cada par con un Relativsatz",
-        blocks: [{
-          k: "list", ordered: true, items: [
+        blocks: [
+          { k: "list", ordered: true, items: [
             "Das ist der Mann. Der Mann wohnt hier.",
             "Ich habe ein Buch. Ich lese das Buch.",
             "Das ist die Frau. Ich helfe der Frau.",
-          ],
-        }],
-      },
-      {
-        title: "Lösung",
-        subtitle: "Solución",
-        blocks: [{
-          k: "pairs", big: true, items: [
+          ] },
+          { k: "pairs", big: true, step: 1, items: [
             ["Das ist der Mann, der hier wohnt.", "Nominativ"],
             ["Ich habe ein Buch, das ich lese.", "Akkusativ"],
             ["Das ist die Frau, der ich helfe.", "Dativ (helfen)"],
-          ],
-        }],
+          ] },
+        ],
       },
       {
         variant: "end",
@@ -532,6 +541,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
   // ─────────────────────────── B2 ───────────────────────────
   b2: {
     level: "b2",
+    accent: "#FBBF24",
     label: "B2",
     title: "Professionell auftreten im Vorstellungsgespräch",
     subtitle: "Probestunde Deutsch B2",
@@ -647,6 +657,7 @@ export const TRIAL_DECKS: Record<DeckLevel, Deck> = {
   // ─────────────────────────── C1 ───────────────────────────
   c1: {
     level: "c1",
+    accent: "#FB7185",
     label: "C1",
     title: "Dein Weg zum präzisen Deutsch",
     subtitle: "Probestunde Deutsch C1",
