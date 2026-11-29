@@ -299,7 +299,7 @@ Intent = Literal[
     "booking", "human_request", "negative",
     "price_request", "info_request", "ai_reply",
     "already_converted_ignore", "needs_human_already_paused_ignore",
-    "trial_already_booked", "ai_paused_by_admin",
+    "trial_already_booked", "ai_paused_by_admin", "autoreply_disabled",
 ]
 
 
@@ -349,6 +349,14 @@ def handle_incoming_message(
     if status == "converted":
         log.info("Lead %s converted — ignoring inbound.", lead["id"])
         return HandleResult("already_converted_ignore", sent=False)
+
+    # 2026-11-29 (Gelfis): Stiv NO responde automáticamente a los leads.
+    # El entrante queda registrado (timeline + pausa de cadena 24 h +
+    # tarea del closer) y lo atiende una persona desde el móvil. Solo se
+    # reactiva con system_config.stiv_inbound_autoreply='on'.
+    if (get_config("stiv_inbound_autoreply", "off") or "off").strip().lower() != "on":
+        log.info("Lead %s: autoreply desactivado — entrante registrado, sin respuesta.", lead["id"])
+        return HandleResult("autoreply_disabled", sent=False)
 
     # If paused for human, do not auto-reply.
     if status == "needs_human":
