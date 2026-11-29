@@ -307,13 +307,28 @@ async function handlePaymentIntentSucceeded(
     ? latestCharge
     : (latestCharge as Stripe.Charge | null)?.id ?? null;
 
+  // Fecha del pago = la del CARGO, no la de creación del payment_intent.
+  // Si el primer intento falla y se cobra días después, pi.created queda
+  // fuera de la ventana de ±1 h con la que handleInvoicePaid reconoce esta
+  // fila, y el mismo cobro se registraba dos veces (Zulma, 11/2026: pi del
+  // 09/11, cobrado el 11/11).
+  let paidAtMs = pi.created * 1000;
+  if (chargeId) {
+    try {
+      const ch = latestCharge && typeof latestCharge === "object"
+        ? (latestCharge as Stripe.Charge)
+        : await getStripeClient(account).charges.retrieve(chargeId);
+      if (ch.created) paidAtMs = ch.created * 1000;
+    } catch { /* nos quedamos con pi.created */ }
+  }
+
   await sb.from("payments").insert({
     student_id: (student as { id: string }).id,
     amount_cents: eurCents,
     currency: "EUR",
     type: "other",
     status: "paid",
-    paid_at: new Date(pi.created * 1000).toISOString(),
+    paid_at: new Date(paidAtMs).toISOString(),
     stripe_payment_intent_id: pi.id,
     stripe_account: account,
     original_currency: currency,
