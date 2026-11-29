@@ -24,6 +24,10 @@ import { getStripeClient } from "@/lib/stripe";
  *         (hosted_invoice_url), intentos y próximo reintento. No exige una
  *         suscripción "active": sirve justo cuando está past_due (cobro
  *         fallido) y hay que mandarle el enlace al alumno. Solo lectura.
+ *   { action: "history", email }
+ *       → historial completo del cliente para auditorías: suscripciones
+ *         (todas), facturas (todas, con su estado) y cargos (con reembolsos
+ *         y descripción). Solo lectura.
  *
  * Auth: admin/superadmin o Bearer CRON_SECRET (las claves de Stripe solo
  * viven en Vercel).
@@ -34,6 +38,7 @@ export const dynamic = "force-dynamic";
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("inspect"),   account: z.enum(["us", "de"]).default("us"), email: z.string().email() }),
   z.object({ action: z.literal("open_invoices"), account: z.enum(["us", "de"]).default("us"), email: z.string().email() }),
+  z.object({ action: z.literal("history"),   account: z.enum(["us", "de"]).default("us"), email: z.string().email() }),
   z.object({ action: z.literal("set_price"), account: z.enum(["us", "de"]).default("us"), email: z.string().email(),
              amountCents: z.number().int().min(1000).max(200_000), nickname: z.string().trim().min(1).max(80).optional() }),
   z.object({ action: z.literal("cancel"),    account: z.enum(["us", "de"]).default("us"), email: z.string().email(),
@@ -94,6 +99,41 @@ export async function POST(req: Request) {
         if (invoices.data.length === 0) out.push({ customerId: c.id, invoiceId: null, subscriptions: subs.data.map(x => ({ id: x.id, status: x.status })) });
       }
       return NextResponse.json({ ok: true, email: b.email, customers: customers.data.length, openInvoices: out.filter(o => o.invoiceId), other: out.filter(o => !o.invoiceId) });
+    }
+
+    if (b.action === "history") {
+      const day = (sec?: number | null) => (sec ? new Date(sec * 1000).toISOString().slice(0, 10) : null);
+      const customers = await stripe.customers.list({ email: b.email, limit: 10 });
+      const out: Array<Record<string, unknown>> = [];
+      for (const c of customers.data) {
+        const [subs, invoices, charges] = await Promise.all([
+          stripe.subscriptions.list({ customer: c.id, status: "all", limit: 20 }),
+          stripe.invoices.list({ customer: c.id, limit: 60 }),
+          stripe.charges.list({ customer: c.id, limit: 60 }),
+        ]);
+        out.push({
+          customerId: c.id, name: c.name, created: day(c.created), balanceCents: c.balance,
+          subscriptions: subs.data.map(x => ({
+            id: x.id, status: x.status, created: day(x.created), canceledAt: day(x.canceled_at), endedAt: day(x.ended_at),
+            cancelAt: day(x.cancel_at), cancelReason: x.cancellation_details?.reason ?? null, cancelComment: x.cancellation_details?.comment ?? null,
+            amountCents: x.items.data[0]?.price.unit_amount ?? null, interval: x.items.data[0]?.price.recurring?.interval ?? null,
+            nickname: x.items.data[0]?.price.nickname ?? null, pause: x.pause_collection ?? null, metadata: x.metadata,
+          })),
+          invoices: invoices.data.map(i => ({
+            id: i.id, number: i.number, status: i.status, created: day(i.created), amountDueCents: i.amount_due, amountPaidCents: i.amount_paid,
+            attempts: i.attempt_count, billingReason: i.billing_reason,
+            subscription: (i as unknown as { parent?: { subscription_details?: { subscription?: string } } }).parent?.subscription_details?.subscription
+              ?? (i as unknown as { subscription?: string | null }).subscription ?? null,
+            line: i.lines.data[0]?.description ?? null,
+          })),
+          charges: charges.data.map(ch => ({
+            id: ch.id, created: day(ch.created), amountCents: ch.amount, refundedCents: ch.amount_refunded, status: ch.status, paid: ch.paid,
+            description: ch.description, failure: ch.failure_code ?? null, metadata: ch.metadata,
+            invoice: (ch as unknown as { invoice?: string | null }).invoice ?? null,
+          })),
+        });
+      }
+      return NextResponse.json({ ok: true, email: b.email, account: b.account, customers: out });
     }
 
     const found = await findActive(stripe, b.email);
