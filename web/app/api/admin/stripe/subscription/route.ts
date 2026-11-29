@@ -39,6 +39,7 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("inspect"),   account: z.enum(["us", "de"]).default("us"), email: z.string().email() }),
   z.object({ action: z.literal("open_invoices"), account: z.enum(["us", "de"]).default("us"), email: z.string().email() }),
   z.object({ action: z.literal("history"),   account: z.enum(["us", "de"]).default("us"), email: z.string().email() }),
+  z.object({ action: z.literal("charge"),    account: z.enum(["us", "de"]).default("us"), chargeId: z.string().regex(/^(ch|py)_[A-Za-z0-9]+$/) }),
   z.object({ action: z.literal("set_price"), account: z.enum(["us", "de"]).default("us"), email: z.string().email(),
              amountCents: z.number().int().min(1000).max(200_000), nickname: z.string().trim().min(1).max(80).optional() }),
   z.object({ action: z.literal("cancel"),    account: z.enum(["us", "de"]).default("us"), email: z.string().email(),
@@ -99,6 +100,38 @@ export async function POST(req: Request) {
         if (invoices.data.length === 0) out.push({ customerId: c.id, invoiceId: null, subscriptions: subs.data.map(x => ({ id: x.id, status: x.status })) });
       }
       return NextResponse.json({ ok: true, email: b.email, customers: customers.data.length, openInvoices: out.filter(o => o.invoiceId), other: out.filter(o => !o.invoiceId) });
+    }
+
+    if (b.action === "charge") {
+      // Detalle de un cargo concreto (qué se compró): para pagos únicos de
+      // clientes cuyo email en Stripe no coincide con el de la plataforma.
+      const ch = await stripe.charges.retrieve(b.chargeId, { expand: ["customer", "payment_intent"] });
+      const pi = typeof ch.payment_intent === "object" && ch.payment_intent ? ch.payment_intent : null;
+      let session: Record<string, unknown> | null = null;
+      if (pi) {
+        const sessions = await stripe.checkout.sessions.list({ payment_intent: pi.id, limit: 1 });
+        const cs = sessions.data[0];
+        if (cs) {
+          const items = await stripe.checkout.sessions.listLineItems(cs.id, { limit: 10 });
+          session = {
+            id: cs.id, mode: cs.mode, amountTotalCents: cs.amount_total, paymentLink: cs.payment_link ?? null, metadata: cs.metadata,
+            customerEmail: cs.customer_details?.email ?? null, customerName: cs.customer_details?.name ?? null,
+            items: items.data.map(i => ({ description: i.description, quantity: i.quantity, amountTotalCents: i.amount_total })),
+          };
+        }
+      }
+      const cust = typeof ch.customer === "object" && ch.customer && !("deleted" in ch.customer && ch.customer.deleted) ? ch.customer as Stripe.Customer : null;
+      return NextResponse.json({
+        ok: true,
+        charge: {
+          id: ch.id, created: new Date(ch.created * 1000).toISOString(), amountCents: ch.amount, refundedCents: ch.amount_refunded, status: ch.status,
+          description: ch.description, statementDescriptor: ch.calculated_statement_descriptor, metadata: ch.metadata,
+          billingName: ch.billing_details?.name ?? null, billingEmail: ch.billing_details?.email ?? null, receiptEmail: ch.receipt_email ?? null,
+        },
+        customer: cust ? { id: cust.id, name: cust.name, email: cust.email } : (typeof ch.customer === "string" ? { id: ch.customer } : null),
+        paymentIntent: pi ? { id: pi.id, description: pi.description, metadata: pi.metadata } : null,
+        session,
+      });
     }
 
     if (b.action === "history") {
