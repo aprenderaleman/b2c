@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { sendTeacherWelcomeSetPasswordEmail } from "@/lib/email/send";
 import { TEACHER_ONBOARDING_DOC_URL } from "@/lib/teacher-onboarding";
 import { sendTeacherWelcomeChat } from "@/lib/teacher-welcome-chat";
+import { notifyLeadTeachersOfNewTeacher } from "@/lib/lead-teacher-notice";
 import { getTeacherCommission } from "@/lib/teacher-commission";
 import { buildTeacherAgreementPdf, AGREEMENT_VERSION } from "@/lib/teacher-agreement-pdf";
 import { uploadTeacherAgreement, getSignedTeacherAgreement, signedAgreementPath } from "@/lib/teacher-agreement";
@@ -186,10 +187,20 @@ export async function POST(
     welcomeChat = { ok: false, reason: "exception" };
   }
 
+  // Aviso al profe líder (Gelfis 2026-11-30): que le escriba y agende su
+  // primera sesión con el profe nuevo. Nunca bloquea la aprobación.
+  let leadNotice = 0;
+  try {
+    leadNotice = (await notifyLeadTeachersOfNewTeacher(u.id)).sent;
+  } catch (e) {
+    console.error("[approve] aviso al profe líder falló:", e instanceof Error ? e.message : e);
+  }
+
   return NextResponse.json({
     ok:           true,
     teacher_id:   t.id,
     welcome_chat_sent: welcomeChat.ok,
+    lead_teacher_notices: leadNotice,
     email_sent:   emailRes.ok,
     // Si el email falla, devolvemos el enlace para que el admin pueda
     // pasárselo manualmente (WhatsApp etc).
