@@ -399,6 +399,9 @@ async function mapDirectChats(
  */
 export const TEAM_CHAT_EXCLUDED_EMAILS = ["info@aprender-aleman.de"];
 
+/** Cuentas de profe de prueba que no salen como colegas (Julia Berger, test). */
+export const TEST_TEACHER_USER_IDS = ["2bda539f-058f-46b6-876f-8bf5ddad8508"];
+
 export async function getColleagueContacts(userId: string): Promise<ColleagueContact[]> {
   const sb = supabaseAdmin();
 
@@ -435,19 +438,20 @@ export async function getColleagueContacts(userId: string): Promise<ColleagueCon
 
   const { data: others } = await sb
     .from("teachers")
-    .select("user_id, users!inner(full_name, active)")
+    .select("user_id, users!inner(full_name, active, role)")
     .neq("id", (teacher as { id: string }).id)
     .eq("active", true)
     .eq("users.active", true);
 
-  const ALLOWED_NAMES = ["sabine", "simon", "veronica", "sina"];
+  // Todos los profes activos (Gelfis 2026-11-30: el líder acompaña a cada
+  // profe nuevo, así que los ve a todos). Antes era una lista fija de 4
+  // nombres y los profes nuevos no aparecían. Fuera: cuentas de prueba y
+  // admins con perfil de profe (Gelfis ya sale como contacto de la academia).
   const colleagues = ((others ?? []) as Array<{
-    user_id: string; users: { full_name: string | null; active: boolean } | Array<{ full_name: string | null; active: boolean }>;
+    user_id: string; users: { full_name: string | null; active: boolean; role: string } | Array<{ full_name: string | null; active: boolean; role: string }>;
   }>).filter(t => {
     const u = Array.isArray(t.users) ? t.users[0] : t.users;
-    if (!u || !u.active) return false;
-    const lower = (u.full_name ?? "").toLowerCase();
-    return ALLOWED_NAMES.some(n => lower.includes(n));
+    return !!u && u.active && u.role === "teacher" && !TEST_TEACHER_USER_IDS.includes(t.user_id);
   });
 
   const chatByColleague = await mapDirectChats(userId, colleagues.map(c => c.user_id));
