@@ -9,8 +9,9 @@ import PDFDocument from "pdfkit";
  * Al cambiar el texto del acuerdo: actualizar AGREEMENT_VERSION.
  *
  * v2.1 (Gelfis 2026-11-30): la comisión acordada (% libre) también rige en
- * el punto 4.3; las fechas de firma salen rellenas con la fecha del acuerdo;
- * el profe lo devuelve firmado por el chat de la academia (no por email).
+ * el punto 4.3; la fecha de firma de la academia sale rellena con la fecha
+ * del acuerdo (la del profe queda en blanco: firma cuando la firme). Cómo
+ * devolverlo firmado (por el chat de la academia) va en el email, no aquí.
  */
 export const AGREEMENT_VERSION = "acuerdo-profesores-v2.1 (noviembre 2026)";
 
@@ -48,9 +49,6 @@ export function agreementLocation(country: string | null, address: string | null
   if (addr) return addr;
   return countryName;
 }
-
-/** Cómo se devuelve firmado (Gelfis 2026-11-30: por el chat de la academia). */
-export const AGREEMENT_RETURN_ES = "Devuélvenos este acuerdo firmado por el chat de la academia: en la plataforma, abre el chat con Gelfis y adjunta el PDF firmado (vale una firma digital o una foto del documento firmado).";
 
 const BONOS = "Viajero: 25 €  ·  Estándar: 35 €  ·  Intensivo: 50 €  ·  VIP Express: 75 €  ·  Pago único: 150 €";
 
@@ -224,10 +222,7 @@ export async function buildTeacherAgreementPdf(v: AgreementVars): Promise<Buffer
   }
   doc.moveDown(1.2);
   doc.text(`El profesor colaborador: ${v.name}`);
-  doc.text(`Firma: _______________________________ · Fecha: ${fmtDate(v.startDate)}`);
-  doc.moveDown(1);
-  doc.font("Helvetica-Bold").fontSize(9.5).fillColor("#0f172a").text(AGREEMENT_RETURN_ES, { width: W, align: "justify" });
-  doc.font("Helvetica").fontSize(9.5).fillColor("#334155");
+  doc.text("Firma: _______________________________ · Fecha: _______________________");
   doc.moveDown(1.2);
   doc.font("Helvetica-Oblique").fontSize(8.5).fillColor("#64748b").text("Nota: este documento es un marco de colaboración entre profesionales independientes, no un contrato laboral. Cada parte es responsable de sus obligaciones legales y fiscales en su jurisdicción. Esta versión v2.1 sustituye a cualquier acuerdo anterior entre las partes.", { width: W, align: "justify" });
 
