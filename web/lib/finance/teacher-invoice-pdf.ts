@@ -234,6 +234,19 @@ export async function buildTeacherInvoicePdf(args: {
   }).sort((a, b) => a.started_at.localeCompare(b.started_at));
 
   const rows         = allRows.filter(r => !r.isCarryover);
+
+  // Tarifa de la cabecera = la que se aplicó a las clases del mes (la más
+  // frecuente), no la tarifa actual del profe: si la tarifa cambia el día 1
+  // y el recibo se genera después, la cabecera no debe contradecir las filas
+  // (Jonathan 18 → 20 € el 1.12.2026). Sin clases de ese tipo: la actual.
+  // Las unidades de dúo (1,5) no afectan: rate_at_time es la tarifa por unidad.
+  const headerRate = (type: "group" | "individual", current: number): number => {
+    const counts = new Map<number, number>();
+    for (const r of rows) if (r.type === type) counts.set(r.rate_cents_per_h, (counts.get(r.rate_cents_per_h) ?? 0) + 1);
+    let best = current, n = 0;
+    for (const [rate, c] of counts) if (c > n) { best = rate; n = c; }
+    return best;
+  };
   const carryoverRows = allRows.filter(r =>  r.isCarryover);
 
   // El total del PDF incluye carryover + comisiones — debe cuadrar con teacher_earnings.
@@ -305,8 +318,8 @@ export async function buildTeacherInvoicePdf(args: {
   if (u.phone) doc.text(u.phone, 60, 225);
   doc.fillColor("#64748b").fontSize(9).text("TARIFAS", 320, 180);
   doc.fillColor("#0f172a").font("Helvetica").fontSize(10)
-     .text(`Grupal: ${rateEur((teacher as { rate_group_cents:      number }).rate_group_cents)} €/h`, 320, 197)
-     .text(`Individual: ${rateEur((teacher as { rate_individual_cents: number }).rate_individual_cents)} €/h`, 320, 212);
+     .text(`Grupal: ${rateEur(headerRate("group", (teacher as { rate_group_cents: number }).rate_group_cents))} €/h`, 320, 197)
+     .text(`Individual: ${rateEur(headerRate("individual", (teacher as { rate_individual_cents: number }).rate_individual_cents))} €/h`, 320, 212);
 
   // Table header
   let y0 = 260;
