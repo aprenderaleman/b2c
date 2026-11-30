@@ -46,7 +46,7 @@ function renderES(v: TeacherWelcomeSetPasswordVars): RenderedEmail {
     ${p(`<em style="color:#64748b;">Guárdala: la iremos actualizando y siempre estará en este mismo enlace.</em>`)}
     ${v.agreementAttached ? `
     ${h2(`Tu Acuerdo de Colaboración`)}
-    ${p(`Adjunto a este correo tienes tu <strong>Acuerdo de Colaboración</strong> en PDF, ya con tus datos y tu tarifa. Léelo con calma: recoge cómo trabajamos, cómo y cuándo cobras, las cancelaciones y la Garantía de Nivel. Si estás de acuerdo, respóndenos a este correo con el PDF firmado (vale una firma digital o una foto del documento firmado). Si tienes cualquier duda, escríbenos antes de firmar.`)}
+    ${p(`Adjunto a este correo tienes tu <strong>Acuerdo de Colaboración</strong> en PDF, ya con tus datos y tu tarifa. Léelo con calma: recoge cómo trabajamos, cómo y cuándo cobras, las cancelaciones y la Garantía de Nivel. Si estás de acuerdo, <strong>devuélvenoslo firmado por el chat de la academia</strong>: entra en la plataforma, abre el chat con Gelfis y adjunta el PDF firmado (vale una firma digital o una foto del documento firmado). Si tienes cualquier duda, escríbenos por ese mismo chat antes de firmar.`)}
     ` : ``}
     ${p(`<em style="color:#64748b;">El equipo de Aprender-Aleman.de</em>`)}
   `;
@@ -70,7 +70,7 @@ function renderES(v: TeacherWelcomeSetPasswordVars): RenderedEmail {
     ``,
     ...(v.agreementAttached ? [
       `TU ACUERDO DE COLABORACIÓN`,
-      `Adjunto va tu Acuerdo de Colaboración en PDF con tus datos y tu tarifa. Léelo y, si estás de acuerdo, respóndenos con el PDF firmado.`,
+      `Adjunto va tu Acuerdo de Colaboración en PDF con tus datos y tu tarifa. Léelo y, si estás de acuerdo, devuélvenoslo firmado por el chat de la academia: entra en la plataforma, abre el chat con Gelfis y adjunta el PDF firmado.`,
       ``,
     ] : []),
     `El equipo de Aprender-Aleman.de`,
@@ -100,7 +100,7 @@ function renderDE(v: TeacherWelcomeSetPasswordVars): RenderedEmail {
     </div>
     ${v.agreementAttached ? `
     ${h2(`Deine Kooperationsvereinbarung`)}
-    ${p(`Im Anhang findest du deine <strong>Kooperationsvereinbarung</strong> als PDF, bereits mit deinen Daten und deinem Honorar. Lies sie in Ruhe: Sie beschreibt die Zusammenarbeit, die Abrechnung, Absagen und die Niveau-Garantie. Wenn du einverstanden bist, antworte auf diese E-Mail mit dem unterschriebenen PDF (digitale Unterschrift oder Foto genügt). Bei Fragen melde dich gern vor der Unterschrift.`)}
+    ${p(`Im Anhang findest du deine <strong>Kooperationsvereinbarung</strong> als PDF, bereits mit deinen Daten und deinem Honorar. Lies sie in Ruhe: Sie beschreibt die Zusammenarbeit, die Abrechnung, Absagen und die Niveau-Garantie. Wenn du einverstanden bist, <strong>schick sie uns unterschrieben über den Chat der Akademie</strong>: Melde dich auf der Plattform an, öffne den Chat mit Gelfis und hänge das unterschriebene PDF an (digitale Unterschrift oder Foto genügt). Bei Fragen schreib uns gern vor der Unterschrift im selben Chat.`)}
     ` : ``}
     ${p(`<em style="color:#64748b;">Das Team von Aprender-Aleman.de</em>`)}
   `;
@@ -118,7 +118,7 @@ function renderDE(v: TeacherWelcomeSetPasswordVars): RenderedEmail {
     ``,
     `DEINE ERSTEN SCHRITTE: ${v.onboardingDocUrl}`,
     ``,
-    ...(v.agreementAttached ? [`DEINE KOOPERATIONSVEREINBARUNG: im Anhang als PDF. Bitte unterschrieben per Antwort zurücksenden.`, ``] : []),
+    ...(v.agreementAttached ? [`DEINE KOOPERATIONSVEREINBARUNG: im Anhang als PDF. Bitte unterschrieben über den Chat der Akademie zurückschicken (Chat mit Gelfis, PDF anhängen).`, ``] : []),
     `Das Team von Aprender-Aleman.de`,
   ].join("\n");
 

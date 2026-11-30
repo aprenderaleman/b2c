@@ -7,8 +7,12 @@ import PDFDocument from "pdfkit";
  * aprobar al profe y viaja adjunto en el email de bienvenida.
  *
  * Al cambiar el texto del acuerdo: actualizar AGREEMENT_VERSION.
+ *
+ * v2.1 (Gelfis 2026-11-30): la comisión acordada (% libre) también rige en
+ * el punto 4.3; las fechas de firma salen rellenas con la fecha del acuerdo;
+ * el profe lo devuelve firmado por el chat de la academia (no por email).
  */
-export const AGREEMENT_VERSION = "acuerdo-profesores-v2.0 (octubre 2026)";
+export const AGREEMENT_VERSION = "acuerdo-profesores-v2.1 (noviembre 2026)";
 
 export type AgreementVars = {
   name:      string;
@@ -45,7 +49,14 @@ export function agreementLocation(country: string | null, address: string | null
   return countryName;
 }
 
+/** Cómo se devuelve firmado (Gelfis 2026-11-30: por el chat de la academia). */
+export const AGREEMENT_RETURN_ES = "Devuélvenos este acuerdo firmado por el chat de la academia: en la plataforma, abre el chat con Gelfis y adjunta el PDF firmado (vale una firma digital o una foto del documento firmado).";
+
 const BONOS = "Viajero: 25 €  ·  Estándar: 35 €  ·  Intensivo: 50 €  ·  VIP Express: 75 €  ·  Pago único: 150 €";
+
+function fmtPct(n: number): string {
+  return `${String(Number(n)).replace(".", ",")} %`;
+}
 
 function fmtDate(d: Date): string {
   return d.toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Berlin" });
@@ -71,7 +82,7 @@ export async function buildTeacherAgreementPdf(v: AgreementVars): Promise<Buffer
     pageNo += 1;
     const y0 = doc.y;
     doc.font("Helvetica").fontSize(7.5).fillColor("#94a3b8")
-      .text(`Aprender-Aleman.de · Acuerdo de Colaboración v2 · ${v.name}`, doc.page.margins.left, 28, { width: W, align: "left", lineBreak: false })
+      .text(`Aprender-Aleman.de · Acuerdo de Colaboración v2.1 · ${v.name}`, doc.page.margins.left, 28, { width: W, align: "left", lineBreak: false })
       .text(`Página ${pageNo}`, doc.page.margins.left, 28, { width: W, align: "right", lineBreak: false });
     doc.y = y0;
   };
@@ -88,7 +99,7 @@ export async function buildTeacherAgreementPdf(v: AgreementVars): Promise<Buffer
   doc.font("Helvetica").fontSize(9).fillColor("#64748b").text("Linguify Global LLC · 30 N Gould St Ste R, Sheridan, WY 82801, EE. UU. · EIN 35-2952512");
   doc.moveDown(0.8);
   doc.font("Helvetica-Bold").fontSize(16).fillColor("#0f172a").text("Acuerdo de Colaboración con Profesores");
-  doc.font("Helvetica-Oblique").fontSize(9).fillColor("#64748b").text("Documento marco para profesores colaboradores · Versión v2 · Octubre 2026");
+  doc.font("Helvetica-Oblique").fontSize(9).fillColor("#64748b").text("Documento marco para profesores colaboradores · Versión v2.1 · Noviembre 2026");
   doc.moveDown(0.6);
   P("Este acuerdo define la relación entre Aprender-Aleman.de (operada por Linguify Global LLC) y el profesor colaborador. Sustituye a la versión anterior e incorpora por escrito los acuerdos que hasta ahora eran verbales, para que ambas partes tengan claras sus responsabilidades, el pago y el reparto de riesgos.");
 
@@ -99,7 +110,7 @@ export async function buildTeacherAgreementPdf(v: AgreementVars): Promise<Buffer
   KV("País / Ciudad", agreementLocation(v.country, v.address) ?? "________________________");
   KV("Fecha de inicio de la colaboración", fmtDate(v.startDate));
   KV("Tarifa por clase (50 minutos)", v.rateEur != null ? `${v.rateEur.toLocaleString("es-ES")} €` : "según su ficha en la plataforma");
-  if (v.comisionPct != null) KV("Comisión acordada", `${String(v.comisionPct).replace(".", ",")} %`);
+  if (v.comisionPct != null) KV("Comisión acordada", fmtPct(v.comisionPct));
   else KV("Rango de comisión inicial", v.rango ? (RANGO_ES[v.rango.toLowerCase()] ?? v.rango) : "Starter (5 %)");
 
   H1("2. Naturaleza de la colaboración");
@@ -122,11 +133,15 @@ export async function buildTeacherAgreementPdf(v: AgreementVars): Promise<Buffer
   H2("4.2 Inasistencia del alumno");
   B("Si el alumno no asiste a una clase programada, o la cancela con menos de 24 horas de antelación, la clase se considera impartida: se descuenta del plan del alumno y se paga al profesor a tarifa completa, siempre que el profesor haya estado presente y lo registre en el sistema.");
   H2("4.3 Comisiones por ventas");
-  B(`Cierre propio (E1): si el profesor cierra la inscripción de un lead de su clase de prueba, recibe un bono de cierre según el ritmo contratado por el alumno, más la comisión porcentual según su rango vigente en el sistema de comisiones (rango inicial: ${v.rango ? (RANGO_ES[v.rango.toLowerCase()] ?? v.rango) : "Starter (5 %)"}; sube por resultados):`);
+  B(v.comisionPct != null
+    ? `Cierre propio (E1): si el profesor cierra la inscripción de un lead de su clase de prueba, recibe un bono de cierre según el ritmo contratado por el alumno, más la comisión acordada del ${fmtPct(v.comisionPct)} sobre los pagos del alumno:`
+    : `Cierre propio (E1): si el profesor cierra la inscripción de un lead de su clase de prueba, recibe un bono de cierre según el ritmo contratado por el alumno, más la comisión porcentual según su rango vigente en el sistema de comisiones (rango inicial: ${v.rango ? (RANGO_ES[v.rango.toLowerCase()] ?? v.rango) : "Starter (5 %)"}; sube por resultados):`);
   doc.font("Helvetica-Bold").fontSize(9.5).fillColor("#0f172a").text(BONOS, { width: W, align: "center" }); doc.moveDown(0.3);
   B("Cierre por closer (E2): si la clase de prueba fue del profesor pero la venta la cierra un closer, el profesor recibe el 50% del bono correspondiente al ritmo contratado.");
   B("Renovación: si el profesor cierra la continuidad de un alumno propio al siguiente nivel, recibe el bono completo según el ritmo de la renovación, igual que un cierre E1.");
-  B("Los porcentajes por rango y su cálculo se publican en el panel del profesor (sección Ganancias) y pueden actualizarse; cualquier cambio se comunica con antelación y nunca se aplica con efecto retroactivo.");
+  B(v.comisionPct != null
+    ? `La comisión acordada (${fmtPct(v.comisionPct)}) y su cálculo se ven en el panel del profesor (sección Ganancias). Cualquier cambio se acuerda por escrito entre las partes y nunca se aplica con efecto retroactivo.`
+    : "Los porcentajes por rango y su cálculo se publican en el panel del profesor (sección Ganancias) y pueden actualizarse; cualquier cambio se comunica con antelación y nunca se aplica con efecto retroactivo.");
 
   H1("5. Clases de prueba, imagen y publicidad");
   H2("5.1 Grabaciones");
@@ -205,13 +220,16 @@ export async function buildTeacherAgreementPdf(v: AgreementVars): Promise<Buffer
     doc.font("Helvetica").fontSize(9.5).fillColor("#334155");
   } else {
     doc.text("Por Aprender-Aleman.de (Linguify Global LLC): _______________________________");
-    doc.text("Gelfis Horn, Managing Member · Fecha: _______________________");
+    doc.text(`Gelfis Horn, Managing Member · Fecha: ${fmtDate(v.startDate)}`);
   }
   doc.moveDown(1.2);
   doc.text(`El profesor colaborador: ${v.name}`);
-  doc.text("Firma: _______________________________ · Fecha: _______________________");
+  doc.text(`Firma: _______________________________ · Fecha: ${fmtDate(v.startDate)}`);
+  doc.moveDown(1);
+  doc.font("Helvetica-Bold").fontSize(9.5).fillColor("#0f172a").text(AGREEMENT_RETURN_ES, { width: W, align: "justify" });
+  doc.font("Helvetica").fontSize(9.5).fillColor("#334155");
   doc.moveDown(1.2);
-  doc.font("Helvetica-Oblique").fontSize(8.5).fillColor("#64748b").text("Nota: este documento es un marco de colaboración entre profesionales independientes, no un contrato laboral. Cada parte es responsable de sus obligaciones legales y fiscales en su jurisdicción. Esta versión v2 sustituye a cualquier acuerdo anterior entre las partes.", { width: W, align: "justify" });
+  doc.font("Helvetica-Oblique").fontSize(8.5).fillColor("#64748b").text("Nota: este documento es un marco de colaboración entre profesionales independientes, no un contrato laboral. Cada parte es responsable de sus obligaciones legales y fiscales en su jurisdicción. Esta versión v2.1 sustituye a cualquier acuerdo anterior entre las partes.", { width: W, align: "justify" });
 
   doc.end();
   return done;
