@@ -30,6 +30,17 @@ import { getStripeClient } from "@/lib/stripe";
  *         "open" y su suscripción NO está viva (active/past_due/trialing/
  *         unpaid/paused): una factura de una suscripción en curso es un
  *         cobro pendiente de verdad y no se toca. No mueve dinero.
+ *   { action: "pause", email, voidOpenInvoices? }
+ *       → PAUSA DE COBRO (Gelfis 2026-12-01, pausa de María Sánchez):
+ *         pause_collection { behavior: "void" } sin fecha de fin — Stripe
+ *         no intenta cobrar nada mientras dure; las facturas que genere se
+ *         anulan solas. Con voidOpenInvoices (por defecto true) anula
+ *         también las facturas ya abiertas de ESA suscripción (la cuota del
+ *         mes que no va a usar). No mueve dinero ni reembolsa.
+ *   { action: "resume", email, chargeNow? }
+ *       → quita la pausa. Con chargeNow (por defecto true) el ciclo vuelve
+ *         a empezar HOY y se cobra la cuota ahora (billing_cycle_anchor=now,
+ *         sin prorrateo): el alumno paga al volver, antes de sus clases.
  *   { action: "history", email }
  *       → historial completo del cliente para auditorías: suscripciones
  *         (todas), facturas (todas, con su estado) y cargos (con reembolsos
@@ -50,6 +61,10 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("charge"),    account: z.enum(["us", "de"]).default("us"), chargeId: z.string().regex(/^(ch|py)_[A-Za-z0-9]+$/) }),
   z.object({ action: z.literal("set_price"), account: z.enum(["us", "de"]).default("us"), email: z.string().email(),
              amountCents: z.number().int().min(1000).max(200_000), nickname: z.string().trim().min(1).max(80).optional() }),
+  z.object({ action: z.literal("pause"),     account: z.enum(["us", "de"]).default("us"), email: z.string().email(),
+             voidOpenInvoices: z.boolean().default(true) }),
+  z.object({ action: z.literal("resume"),    account: z.enum(["us", "de"]).default("us"), email: z.string().email(),
+             chargeNow: z.boolean().default(true) }),
   z.object({ action: z.literal("cancel"),    account: z.enum(["us", "de"]).default("us"), email: z.string().email(),
              atPeriodEnd: z.boolean().default(false) }),
 ]);
@@ -67,6 +82,17 @@ async function findActive(stripe: Stripe, email: string): Promise<{ customer: St
   for (const c of customers.data) {
     const subs = await stripe.subscriptions.list({ customer: c.id, status: "active", limit: 5 });
     if (subs.data.length > 0) return { customer: c, sub: subs.data[0] };
+  }
+  return null;
+}
+
+/** Suscripción en curso (incluye past_due/unpaid: un cobro fallido no la "desactiva"). */
+async function findLive(stripe: Stripe, email: string): Promise<{ customer: Stripe.Customer; sub: Stripe.Subscription } | null> {
+  const customers = await stripe.customers.list({ email, limit: 5 });
+  for (const c of customers.data) {
+    const subs = await stripe.subscriptions.list({ customer: c.id, status: "all", limit: 10 });
+    const live = subs.data.find(x => ["active", "past_due", "unpaid", "trialing"].includes(x.status));
+    if (live) return { customer: c, sub: live };
   }
   return null;
 }
@@ -108,6 +134,30 @@ export async function POST(req: Request) {
         if (invoices.data.length === 0) out.push({ customerId: c.id, invoiceId: null, subscriptions: subs.data.map(x => ({ id: x.id, status: x.status })) });
       }
       return NextResponse.json({ ok: true, email: b.email, customers: customers.data.length, openInvoices: out.filter(o => o.invoiceId), other: out.filter(o => !o.invoiceId) });
+    }
+
+    if (b.action === "pause" || b.action === "resume") {
+      const found = await findLive(stripe, b.email);
+      if (!found) return NextResponse.json({ ok: false, error: "no_live_subscription" }, { status: 404 });
+      const { sub } = found;
+      if (b.action === "pause") {
+        const voided: Array<Record<string, unknown>> = [];
+        if (b.voidOpenInvoices) {
+          const open = await stripe.invoices.list({ subscription: sub.id, status: "open", limit: 10 });
+          for (const inv of open.data) {
+            const v = await stripe.invoices.voidInvoice(inv.id!);
+            voided.push({ id: inv.id, number: inv.number, amountDueCents: inv.amount_due, created: new Date(inv.created * 1000).toISOString().slice(0, 10), status: v.status });
+          }
+        }
+        const upd = await stripe.subscriptions.update(sub.id, { pause_collection: { behavior: "void" } });
+        return NextResponse.json({ ok: true, subscriptionId: sub.id, status: upd.status, pause: upd.pause_collection, periodEnd: periodEnd(upd), voided });
+      }
+      const upd = await stripe.subscriptions.update(sub.id, b.chargeNow
+        ? { pause_collection: "", billing_cycle_anchor: "now", proration_behavior: "none" }
+        : { pause_collection: "" });
+      const latest = upd.latest_invoice ? await stripe.invoices.retrieve(String(typeof upd.latest_invoice === "string" ? upd.latest_invoice : upd.latest_invoice.id)) : null;
+      return NextResponse.json({ ok: true, subscriptionId: sub.id, status: upd.status, pause: upd.pause_collection, periodEnd: periodEnd(upd),
+        latestInvoice: latest ? { id: latest.id, status: latest.status, amountDueCents: latest.amount_due, amountPaidCents: latest.amount_paid } : null });
     }
 
     if (b.action === "void_invoices") {
