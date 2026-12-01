@@ -21,7 +21,7 @@ export async function markBonoConversacion(studentId: string, undo: boolean): Pr
   const sb = supabaseAdmin();
   const { data: stu } = await sb
     .from("students")
-    .select("id, bono_conversacion_at, bono_conversacion_usada_at, classes_adjustment")
+    .select("id, bono_conversacion_at, bono_conversacion_usada_at, classes_adjustment, clases_desbloqueadas, subscription_type")
     .eq("id", studentId)
     .maybeSingle();
   if (!stu) return { ok: false, error: "student_not_found" };
@@ -29,18 +29,28 @@ export async function markBonoConversacion(studentId: string, undo: boolean): Pr
     bono_conversacion_at: string | null;
     bono_conversacion_usada_at: string | null;
     classes_adjustment: number | null;
+    clases_desbloqueadas: number | null;
+    subscription_type: string | null;
   };
   if (!row.bono_conversacion_at) return { ok: false, error: "no_bono" };
   if (!undo && row.bono_conversacion_usada_at) return { ok: true, used: true, already: true };
   if (undo && !row.bono_conversacion_usada_at) return { ok: true, used: false, already: true };
 
   const delta = undo ? -1 : 1;
+  const patch: Record<string, unknown> = {
+    bono_conversacion_usada_at: undo ? null : new Date().toISOString(),
+    classes_adjustment: (row.classes_adjustment ?? 0) + delta,
+  };
+  // Suscripciones: el saldo agendable es desbloqueadas − consumidas, que no
+  // mira el ajuste. Sin esto la clase gratis se comía una clase pagada del
+  // mes (detectado 2026-12-01, María Sánchez). En packs el trigger 131 ya
+  // recalcula las desbloqueadas a partir del ajuste.
+  if (row.subscription_type === "monthly_subscription") {
+    patch.clases_desbloqueadas = Math.max(0, (row.clases_desbloqueadas ?? 0) + delta);
+  }
   const { error } = await sb
     .from("students")
-    .update({
-      bono_conversacion_usada_at: undo ? null : new Date().toISOString(),
-      classes_adjustment: (row.classes_adjustment ?? 0) + delta,
-    })
+    .update(patch)
     .eq("id", studentId);
   if (error) return { ok: false, error: "update_failed", message: error.message };
   return { ok: true, used: !undo };
