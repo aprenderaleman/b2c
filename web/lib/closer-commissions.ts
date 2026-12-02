@@ -359,3 +359,96 @@ export async function getCloserDetailedStats(
       : 0,
   };
 }
+
+// ── "Mis números" del closer (Gelfis 2026-12-02) ──────────────────────────
+// Sustituye a getCloserDetailedStats en /closer/numeros. Antes "asignados"
+// solo contaba leads con fecha_asignacion en el mes (el backlog de Iván,
+// asignado el 27-11, desaparecía en diciembre) y el close rate dividía
+// entre esos. Ahora:
+//   cartera      — todos sus leads (activos + cerrados), sin fecha
+//   trabajados   — de la cartera, con ≥1 acción real (no 'nota') alguna vez
+//   cobertura    — trabajados / cartera
+//   mes          — contactos del mes (leads distintos con acción real),
+//                  cierres del mes (leads suyos con converted_at en el mes),
+//                  close rate = cierres / contactados del mes
+//   tarifas fijas (mig 167) → sin rango ni bono rescate en la UI
+
+export type CloserNumeros = {
+  cartera: number;
+  carteraActiva: number;
+  trabajados: number;
+  cobertura: number;          // %
+  perdidos: number;
+  contactadosMes: number;
+  accionesMes: number;
+  cierresMes: number;
+  closeRateMes: number;       // %
+  comisionesMesCents: number;
+  comisionesByTipo: { comision_base: number; bono_rescate: number };
+  tarifaFija: { unicoPct: number; suscripcionPct: number } | null;
+  rango: string;
+};
+
+export async function getCloserNumeros(closerId: string, desde: Date, hasta: Date): Promise<CloserNumeros> {
+  const sb = supabaseAdmin();
+  const [leadsRes, accionesRes, comisionesRes, userRes] = await Promise.all([
+    sb.from("leads").select("id, estado_cierre, status, converted_at").eq("closer_id", closerId),
+    sb.from("acciones_closer").select("lead_id, tipo, created_at, occurred_at").eq("closer_id", closerId).neq("tipo", "nota"),
+    sb.from("comisiones").select("tipo, monto_cents").eq("usuario_id", closerId).eq("rol", "closer")
+      .gte("created_at", desde.toISOString()).lt("created_at", hasta.toISOString()),
+    sb.from("users").select("rango, closer_pct_unico, closer_pct_suscripcion").eq("id", closerId).maybeSingle(),
+  ]);
+
+  const leads = (leadsRes.data ?? []) as Array<{ id: string; estado_cierre: string | null; status: string; converted_at: string | null }>;
+  const misLeads = new Set(leads.map((l) => l.id));
+  const acciones = (accionesRes.data ?? []) as Array<{ lead_id: string; created_at: string; occurred_at: string | null }>;
+
+  const trabajadosSet = new Set<string>();
+  const contactadosMesSet = new Set<string>();
+  let accionesMes = 0;
+  const d0 = desde.getTime(); const d1 = hasta.getTime();
+  for (const a of acciones) {
+    if (misLeads.has(a.lead_id)) trabajadosSet.add(a.lead_id);
+    const t = new Date(a.occurred_at ?? a.created_at).getTime();
+    if (t >= d0 && t < d1) { accionesMes++; contactadosMesSet.add(a.lead_id); }
+  }
+
+  const isConverted = (l: { estado_cierre: string | null; status: string }) =>
+    l.estado_cierre === "convertido" || l.status === "converted";
+  const cierresMes = leads.filter((l) => {
+    if (!isConverted(l) || !l.converted_at) return false;
+    const t = new Date(l.converted_at).getTime();
+    return t >= d0 && t < d1;
+  }).length;
+  const carteraActiva = leads.filter((l) => !isConverted(l) && l.estado_cierre !== "perdido").length;
+  const perdidos = leads.filter((l) => l.estado_cierre === "perdido").length;
+
+  const byTipo = { comision_base: 0, bono_rescate: 0 };
+  let comisionesMesCents = 0;
+  for (const c of (comisionesRes.data ?? []) as Array<{ tipo: string; monto_cents: number }>) {
+    comisionesMesCents += c.monto_cents;
+    if (c.tipo === "comision_base" || c.tipo === "bono_rescate") byTipo[c.tipo] += c.monto_cents;
+  }
+
+  const u = userRes.data as { rango: string | null; closer_pct_unico: number | string | null; closer_pct_suscripcion: number | string | null } | null;
+  const tarifaFija = u?.closer_pct_unico != null && u?.closer_pct_suscripcion != null
+    ? { unicoPct: Number(u.closer_pct_unico), suscripcionPct: Number(u.closer_pct_suscripcion) }
+    : null;
+
+  const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 : 0);
+  return {
+    cartera: leads.length,
+    carteraActiva,
+    trabajados: trabajadosSet.size,
+    cobertura: pct(trabajadosSet.size, leads.length),
+    perdidos,
+    contactadosMes: contactadosMesSet.size,
+    accionesMes,
+    cierresMes,
+    closeRateMes: pct(cierresMes, contactadosMesSet.size),
+    comisionesMesCents,
+    comisionesByTipo: byTipo,
+    tarifaFija,
+    rango: u?.rango ?? "rookie",
+  };
+}
