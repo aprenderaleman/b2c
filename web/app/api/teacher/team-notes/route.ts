@@ -7,7 +7,8 @@ import { getLeadTeacherId, isLeadTeamMember, createLeadTeamNote, deleteLeadTeamN
  * Notas del profe líder sobre sus colegas (Gelfis 2026-12-02).
  *   POST   { teacherId, content } → crea nota (autor = el líder)
  *   DELETE { noteId }             → borra una nota propia
- * En "Ver como" es de solo lectura: la nota quedaría a nombre del líder.
+ * En "Ver como" el admin también puede escribir: la nota va firmada por el
+ * admin (no por el líder) y la ven ambos.
  */
 export const runtime = "nodejs";
 
@@ -15,10 +16,10 @@ async function guard() {
   let session;
   try { session = await requireRoleWithImpersonation(["teacher", "admin", "superadmin"], "teacher"); }
   catch { return { error: NextResponse.json({ error: "unauthorized" }, { status: 401 }) }; }
-  if (session.impersonation) return { error: NextResponse.json({ error: "read_only_impersonation" }, { status: 403 }) };
   const leadId = await getLeadTeacherId(session.user.id);
   if (!leadId) return { error: NextResponse.json({ error: "not_lead_teacher" }, { status: 403 }) };
-  return { userId: session.user.id, leadId };
+  // Autor real: el líder, o el admin que está en "Ver como".
+  return { userId: session.impersonation?.original_user_id ?? session.user.id, leadId };
 }
 
 const Post = z.object({ teacherId: z.string().uuid(), content: z.string().trim().min(1).max(5000) });

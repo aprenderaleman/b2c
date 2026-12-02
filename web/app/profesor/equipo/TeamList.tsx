@@ -13,26 +13,25 @@ function waLink(phone: string) {
   return digits ? `https://wa.me/${digits}` : null;
 }
 
-export function TeamList({ members, rates, currentUserId, readOnly }: {
+export function TeamList({ members, rates, currentUserId }: {
   members: LeadTeamMember[];
   rates: Record<string, TeamCloseRate>;
-  currentUserId: string;
-  readOnly: boolean;
+  currentUserId: string;   // autor real (el líder, o el admin en "Ver como")
 }) {
   if (!members.length) {
     return <p className="text-sm text-slate-500 dark:text-slate-400">Aún no hay otros profes activos.</p>;
   }
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      {members.map(m => <MemberCard key={m.teacher_id} m={m} rate={rates[m.teacher_id]} currentUserId={currentUserId} readOnly={readOnly} />)}
+      {members.map(m => <MemberCard key={m.teacher_id} m={m} rate={rates[m.teacher_id]} currentUserId={currentUserId} />)}
     </div>
   );
 }
 
-function MemberCard({ m, rate, currentUserId, readOnly }: { m: LeadTeamMember; rate?: TeamCloseRate; currentUserId: string; readOnly: boolean }) {
+function MemberCard({ m, rate, currentUserId }: { m: LeadTeamMember; rate?: TeamCloseRate; currentUserId: string }) {
   const [notes, setNotes] = useState<LeadTeamNote[]>(m.notes);
   const [draft, setDraft] = useState("");
-  const [open, setOpen]   = useState(false);
+  const [open, setOpen]   = useState(true);   // notas guardadas visibles por defecto
   const [error, setError] = useState<string | null>(null);
   const [pending, start]  = useTransition();
   const wa = m.phone ? waLink(m.phone) : null;
@@ -106,59 +105,57 @@ function MemberCard({ m, rate, currentUserId, readOnly }: { m: LeadTeamMember; r
       </dl>
 
       <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2">
-        <button
-          type="button"
-          onClick={() => setOpen(o => !o)}
-          className="text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-brand-600 dark:hover:text-brand-400"
-          aria-expanded={open}
-        >
-          Notas · {notes.length} {open ? "▴" : "▾"}
-        </button>
+        <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Notas sobre {m.name.split(" ")[0]}</p>
+        <textarea
+          value={draft}
+          onChange={e => setDraft(e.target.value)}
+          placeholder="Ej.: primera sesión el 4/12, revisar cómo planifica las clases A1…"
+          rows={3}
+          maxLength={5000}
+          className="input-text w-full resize-y min-h-[72px]"
+          disabled={pending}
+          aria-label={`Nueva nota sobre ${m.name}`}
+        />
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={save}
+            disabled={pending || !draft.trim()}
+            className="btn-primary text-sm disabled:opacity-50"
+          >
+            {pending ? "Guardando…" : "Guardar nota"}
+          </button>
+        </div>
+        {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
 
-        {open && (
-          <div className="space-y-3">
-            {!readOnly && (
-              <div className="space-y-2">
-                <textarea
-                  value={draft}
-                  onChange={e => setDraft(e.target.value)}
-                  placeholder="Ej.: primera sesión el 4/12, revisar cómo planifica las clases A1…"
-                  rows={3}
-                  maxLength={5000}
-                  className="input-text w-full resize-y min-h-[72px]"
-                  disabled={pending}
-                />
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={save}
-                    disabled={pending || !draft.trim()}
-                    className="btn-primary text-sm disabled:opacity-50"
-                  >
-                    {pending ? "Guardando…" : "Guardar nota"}
-                  </button>
-                </div>
-              </div>
+        {notes.length > 0 && (
+          <>
+            <button
+              type="button"
+              onClick={() => setOpen(o => !o)}
+              className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400"
+              aria-expanded={open}
+            >
+              {notes.length} nota{notes.length === 1 ? "" : "s"} guardada{notes.length === 1 ? "" : "s"} {open ? "▴" : "▾"}
+            </button>
+            {open && (
+              <ul className="space-y-2">
+                {notes.map(n => (
+                  <li key={n.id} className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                      <span>{n.author_name} · {fmtDate(n.created_at)}</span>
+                      {n.author_id === currentUserId && (
+                        <button type="button" onClick={() => remove(n.id)} disabled={pending} className="hover:text-red-600">
+                          Borrar
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800 dark:text-slate-100">{n.content}</p>
+                  </li>
+                ))}
+              </ul>
             )}
-            {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
-            {notes.length === 0
-              ? <p className="text-sm text-slate-400">Sin notas todavía.</p>
-              : <ul className="space-y-2">
-                  {notes.map(n => (
-                    <li key={n.id} className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span>{n.author_name} · {fmtDate(n.created_at)}</span>
-                        {!readOnly && n.author_id === currentUserId && (
-                          <button type="button" onClick={() => remove(n.id)} disabled={pending} className="hover:text-red-600">
-                            Borrar
-                          </button>
-                        )}
-                      </div>
-                      <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800 dark:text-slate-100">{n.content}</p>
-                    </li>
-                  ))}
-                </ul>}
-          </div>
+          </>
         )}
       </div>
     </section>

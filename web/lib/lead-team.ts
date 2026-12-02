@@ -30,6 +30,14 @@ export type LeadTeamMember = {
   notes:      LeadTeamNote[];
 };
 
+/**
+ * Prefijo de las notas escritas desde /profesor/equipo. Marca qué notas ve
+ * el líder: las suyas y las que Gelfis escribe desde "Ver como". Las notas
+ * internas de la academia (sin prefijo) nunca le llegan.
+ */
+export const TEAM_NOTE_PREFIX = "[Equipo] ";
+const stripPrefix = (c: string) => c.startsWith(TEAM_NOTE_PREFIX) ? c.slice(TEAM_NOTE_PREFIX.length) : c;
+
 /** teachers.id del usuario si es profe líder; null si no lo es. */
 export async function getLeadTeacherId(userId: string): Promise<string | null> {
   const { data } = await supabaseAdmin()
@@ -59,22 +67,27 @@ export async function listLeadTeam(leadTeacherId: string): Promise<LeadTeamMembe
     .filter(t => !!t.u && t.u.active && t.u.role === "teacher" && !TEST_TEACHER_USER_IDS.includes(t.user_id));
   if (!rows.length) return [];
 
+  // Visibles para el líder: las escritas por líderes + las de /equipo (prefijo).
   const leads = await leadUserIds();
-  const { data: notes } = leads.length
-    ? await sb.from("admin_notes")
-        .select("id, target_id, author_id, content, created_at, users:author_id(full_name)")
-        .eq("target_type", "teacher")
-        .in("target_id", rows.map(r => r.id))
-        .in("author_id", leads)
-        .order("created_at", { ascending: false })
-    : { data: [] };
+  const base = () => sb.from("admin_notes")
+    .select("id, target_id, author_id, content, created_at, users:author_id(full_name)")
+    .eq("target_type", "teacher")
+    .in("target_id", rows.map(r => r.id));
+  const [byLead, byPrefix] = await Promise.all([
+    leads.length ? base().in("author_id", leads) : Promise.resolve({ data: [] }),
+    base().like("content", `${TEAM_NOTE_PREFIX}%`),
+  ]);
+  const seen = new Set<string>();
+  const notes = [...(byLead.data ?? []), ...(byPrefix.data ?? [])]
+    .filter(n => !seen.has((n as { id: string }).id) && seen.add((n as { id: string }).id))
+    .sort((a, b) => (b as { created_at: string }).created_at.localeCompare((a as { created_at: string }).created_at));
 
   const byTeacher = new Map<string, LeadTeamNote[]>();
-  for (const n of (notes ?? []) as Array<{ id: string; target_id: string; author_id: string | null; content: string; created_at: string;
+  for (const n of notes as Array<{ id: string; target_id: string; author_id: string | null; content: string; created_at: string;
     users: { full_name: string | null } | Array<{ full_name: string | null }> | null }>) {
     const a = Array.isArray(n.users) ? n.users[0] : n.users;
     const list = byTeacher.get(n.target_id) ?? [];
-    list.push({ id: n.id, author_id: n.author_id, author_name: a?.full_name ?? "Profe líder", content: n.content, created_at: n.created_at });
+    list.push({ id: n.id, author_id: n.author_id, author_name: a?.full_name ?? "Profe líder", content: stripPrefix(n.content), created_at: n.created_at });
     byTeacher.set(n.target_id, list);
   }
 
@@ -96,17 +109,17 @@ export async function isLeadTeamMember(leadTeacherId: string, teacherId: string)
 export async function createLeadTeamNote(authorUserId: string, teacherId: string, content: string): Promise<LeadTeamNote> {
   const sb = supabaseAdmin();
   const { data, error } = await sb.from("admin_notes")
-    .insert({ target_type: "teacher", target_id: teacherId, author_id: authorUserId, content: content.trim() })
+    .insert({ target_type: "teacher", target_id: teacherId, author_id: authorUserId, content: TEAM_NOTE_PREFIX + content.trim() })
     .select("id, author_id, content, created_at, users:author_id(full_name)")
     .single();
   if (error) throw new Error(error.message);
   const n = data as { id: string; author_id: string | null; content: string; created_at: string;
     users: { full_name: string | null } | Array<{ full_name: string | null }> | null };
   const a = Array.isArray(n.users) ? n.users[0] : n.users;
-  return { id: n.id, author_id: n.author_id, author_name: a?.full_name ?? "Profe líder", content: n.content, created_at: n.created_at };
+  return { id: n.id, author_id: n.author_id, author_name: a?.full_name ?? "Profe líder", content: stripPrefix(n.content), created_at: n.created_at };
 }
 
-/** El líder solo borra sus propias notas sobre profes. */
+/** Cada autor (el líder, o Gelfis desde "Ver como") solo borra sus propias notas sobre profes. */
 export async function deleteLeadTeamNote(authorUserId: string, noteId: string): Promise<{ ok: boolean; error?: string }> {
   const sb = supabaseAdmin();
   const { data } = await sb.from("admin_notes").select("author_id, target_type").eq("id", noteId).maybeSingle();

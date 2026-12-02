@@ -31,7 +31,7 @@ export default async function TeacherTeamPage() {
         <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-50">Equipo</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
           Los profes de la academia que acompañas como profe líder. Las notas que escribas
-          las ves tú y la academia; el profe no las ve.
+          quedan guardadas en el perfil de cada profe: las ves tú y la academia; el profe no las ve.
         </p>
       </header>
 
@@ -40,8 +40,7 @@ export default async function TeacherTeamPage() {
       <TeamList
         members={team}
         rates={Object.fromEntries(team.map(m => [m.teacher_id, rates.get(m.teacher_id)!]))}
-        currentUserId={session.user.id}
-        readOnly={Boolean(session.impersonation)}
+        currentUserId={session.impersonation?.original_user_id ?? session.user.id}
       />
     </main>
   );
