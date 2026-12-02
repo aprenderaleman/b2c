@@ -89,12 +89,12 @@ function buildMessages(v: MsgVars, estado: Estado) {
       {
         id: "b2",
         label: "Día siguiente — reaviva la meta",
-        text: `${v.nombre}, cuando te apuntaste dijiste que querías ${v.meta} — eso sigue ahí, ¿no? La clase de prueba es gratis, son 50 minutos con un profe en vivo, y sales sabiendo exactamente tu nivel y tu plan. ¿Te busco hueco hoy o mañana?\n${v.firma}`,
+        text: `${v.nombre}, cuando te apuntaste dijiste que querías ${v.meta} — eso sigue ahí, ¿no? La clase de prueba es gratis, son 40 minutos con un profe en vivo, y sales sabiendo exactamente tu nivel y tu plan. ¿Te busco hueco hoy o mañana?\n${v.firma}`,
       },
       {
         id: "b3",
         label: "Cierre suave",
-        text: `Última de mi parte, ${v.nombre} 😊 Tu clase queda guardada. Cuando tengas 50 minutos para ${v.meta}, me escribes y te la agendo — sin vueltas. ¡Que vaya bien! 🍀\n${v.firma}`,
+        text: `Última de mi parte, ${v.nombre} 😊 Tu clase queda guardada. Cuando tengas 40 minutos para ${v.meta}, me escribes y te la agendo — sin vueltas. ¡Que vaya bien! 🍀\n${v.firma}`,
       },
     ];
   }

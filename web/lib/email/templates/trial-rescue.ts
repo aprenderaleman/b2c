@@ -17,19 +17,19 @@ export function renderTrialRescue(v: TrialRescueVars): RenderedEmail {
   const subject = `${v.leadName}, te guardamos tu clase de prueba`;
   const body = `
     ${h2(`¡Hola, ${escapeHtml(v.leadName)}! 👋`)}
-    ${p(`Soy ${escapeHtml(v.closerName)}, de Aprender-Aleman.de. Vi que no pudiste conectarte a tu <strong>clase de prueba</strong> — tranquilo, pasa.`)}
-    ${p(`Te guardé el espacio: elige el día y la hora que mejor te vengan, te lleva un minuto.`)}
+    ${p(`Soy ${escapeHtml(v.closerName)}, de Aprender-Aleman.de. Gracias por la breve conversación de hace un rato.`)}
+    ${p(`Para agendar tu nueva <strong>clase de prueba</strong>, elige el día y la hora que mejor te vengan (te lleva un minuto):`)}
     ${bigButton(v.rescheduleUrl, "📅 ELEGIR NUEVA FECHA", "reschedule")}
-    ${p(`La clase es gratis: 50 minutos en vivo con tu profe, y sales sabiendo tu nivel real y el plan para ${escapeHtml(v.meta)}.`)}
+    ${p(`La clase de prueba es gratis: 40 minutos en vivo con tu profe, y sales sabiendo tu nivel real y el plan para cumplir tus objetivos con el alemán.`)}
     ${p(`Si tienes cualquier duda, responde a este correo. 😊`)}
     ${p(`<em style="color:#64748b;">— ${escapeHtml(v.closerName)}, Aprender-Aleman.de</em>`)}
   `;
   const text = [
     `¡Hola, ${v.leadName}! 👋`, ``,
-    `Soy ${v.closerName}, de Aprender-Aleman.de. Vi que no pudiste conectarte a tu clase de prueba — tranquilo, pasa.`, ``,
-    `Te guardé el espacio: elige el día y la hora que mejor te vengan, te lleva un minuto:`,
+    `Soy ${v.closerName}, de Aprender-Aleman.de. Gracias por la breve conversación de hace un rato.`, ``,
+    `Para agendar tu nueva clase de prueba, elige el día y la hora que mejor te vengan (te lleva un minuto):`,
     `👉 ${v.rescheduleUrl}`, ``,
-    `La clase es gratis: 50 minutos en vivo con tu profe, y sales sabiendo tu nivel real y el plan para ${v.meta}.`, ``,
+    `La clase de prueba es gratis: 40 minutos en vivo con tu profe, y sales sabiendo tu nivel real y el plan para cumplir tus objetivos con el alemán.`, ``,
     `Si tienes cualquier duda, responde a este correo. 😊`, ``,
     `— ${v.closerName}, Aprender-Aleman.de`,
   ].join("\n");

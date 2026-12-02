@@ -69,10 +69,11 @@ export const CLOSER_COPY_RESCATE_KEY = "closer_copy_rescate";
 export const CLOSER_COPY_RESCATE_DEFAULT = [
   "¡Hola {nombre}! 👋 Soy {closer}, de Aprender-Aleman.de.",
   "",
-  "Vi que no pudiste conectarte a tu clase de prueba — tranquilo, pasa. Te guardé el espacio: elige aquí el día y la hora que mejor te vengan, te lleva un minuto:",
+  "Gracias por la breve conversación de hace un rato. Para agendar tu nueva clase de prueba, elige aquí el día y la hora que mejor te vengan (te lleva un minuto):",
+  "",
   "👉 {enlace}",
   "",
-  "La clase es gratis: 50 minutos en vivo con tu profe, y sales sabiendo tu nivel real y el plan para {meta}.",
+  "La clase de prueba es gratis: 40 minutos en vivo con tu profe, y sales sabiendo tu nivel real y el plan para cumplir tus objetivos con el alemán.",
   "",
   "¿Me avisas por aquí cuando la tengas? 😊",
   "— {closer}, Aprender-Aleman.de",
