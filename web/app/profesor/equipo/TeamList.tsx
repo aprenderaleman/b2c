@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { LeadTeamMember, LeadTeamNote } from "@/lib/lead-team";
+import type { LeadTeamMember, LeadTeamNote, TeamCloseRate } from "@/lib/lead-team";
+
+const GOAL = 30;  // = CLOSE_RATE_GOAL (lib/lead-team.ts no se importa en cliente)
 
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Berlin" });
@@ -11,8 +13,9 @@ function waLink(phone: string) {
   return digits ? `https://wa.me/${digits}` : null;
 }
 
-export function TeamList({ members, currentUserId, readOnly }: {
+export function TeamList({ members, rates, currentUserId, readOnly }: {
   members: LeadTeamMember[];
+  rates: Record<string, TeamCloseRate>;
   currentUserId: string;
   readOnly: boolean;
 }) {
@@ -21,12 +24,12 @@ export function TeamList({ members, currentUserId, readOnly }: {
   }
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      {members.map(m => <MemberCard key={m.teacher_id} m={m} currentUserId={currentUserId} readOnly={readOnly} />)}
+      {members.map(m => <MemberCard key={m.teacher_id} m={m} rate={rates[m.teacher_id]} currentUserId={currentUserId} readOnly={readOnly} />)}
     </div>
   );
 }
 
-function MemberCard({ m, currentUserId, readOnly }: { m: LeadTeamMember; currentUserId: string; readOnly: boolean }) {
+function MemberCard({ m, rate, currentUserId, readOnly }: { m: LeadTeamMember; rate?: TeamCloseRate; currentUserId: string; readOnly: boolean }) {
   const [notes, setNotes] = useState<LeadTeamNote[]>(m.notes);
   const [draft, setDraft] = useState("");
   const [open, setOpen]   = useState(false);
@@ -65,9 +68,21 @@ function MemberCard({ m, currentUserId, readOnly }: { m: LeadTeamMember; current
 
   return (
     <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
-      <div>
-        <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">{m.name}</h2>
-        {m.since && <p className="text-xs text-slate-500 dark:text-slate-400">En el equipo desde {fmtDate(m.since)}</p>}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">{m.name}</h2>
+          {m.since && <p className="text-xs text-slate-500 dark:text-slate-400">En el equipo desde {fmtDate(m.since)}</p>}
+        </div>
+        {rate?.rate != null && (
+          <span
+            title={`Tasa de cierre: ${rate.conversions} de ${rate.trials} pruebas (objetivo ${GOAL} %)`}
+            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${rate.rate >= GOAL
+              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+              : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}
+          >
+            Cierre {Math.round(rate.rate)} %
+          </span>
+        )}
       </div>
 
       <dl className="space-y-1 text-sm">

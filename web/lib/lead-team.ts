@@ -116,3 +116,58 @@ export async function deleteLeadTeamNote(authorUserId: string, noteId: string): 
   const { error } = await sb.from("admin_notes").delete().eq("id", noteId);
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+// ── Tasa de cierre (Gelfis 2026-12-02: objetivo llevar a todos al 30 %) ──
+
+export const CLOSE_RATE_GOAL = 30;
+export const CLOSE_RATE_WINDOW_DAYS = 90;
+
+export type TeamCloseRate = {
+  trials:      number;   // pruebas a las que el alumno ASISTIÓ (leads únicos)
+  conversions: number;   // de esos leads, cuántos compraron (leads.converted_at)
+  rate:        number | null;  // 0-100; null sin pruebas en la ventana
+};
+
+/**
+ * Tasa de cierre por profe en los últimos `days` días: de los leads que
+ * ASISTIERON a su prueba con ese profe (clase completed + lead con
+ * trial_attended_at — muchas pruebas "completed" fueron no-shows, con
+ * trial_absent_at), cuántos compraron (leads.converted_at, mismo criterio
+ * que /admin/finanzas/profesores). Canceladas y ausencias no cuentan.
+ */
+export async function getTeamCloseRates(teacherIds: string[], days = CLOSE_RATE_WINDOW_DAYS): Promise<Map<string, TeamCloseRate>> {
+  const out = new Map<string, TeamCloseRate>(teacherIds.map(id => [id, { trials: 0, conversions: 0, rate: null }]));
+  if (!teacherIds.length) return out;
+  const sb = supabaseAdmin();
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  const { data } = await sb.from("classes")
+    .select("teacher_id, lead_id")
+    .eq("is_trial", true)
+    .eq("status", "completed")
+    .in("teacher_id", teacherIds)
+    .gte("scheduled_at", since)
+    .lte("scheduled_at", new Date().toISOString())
+    .not("lead_id", "is", null);
+  const leadsBy = new Map<string, Set<string>>();
+  for (const c of (data ?? []) as Array<{ teacher_id: string; lead_id: string }>) {
+    const s = leadsBy.get(c.teacher_id) ?? new Set<string>();
+    s.add(c.lead_id);
+    leadsBy.set(c.teacher_id, s);
+  }
+  const allLeads = [...new Set([...leadsBy.values()].flatMap(s => [...s]))];
+  const converted = new Set<string>(), attended = new Set<string>();
+  for (let i = 0; i < allLeads.length; i += 200) {
+    const { data: ls } = await sb.from("leads").select("id, converted_at, trial_attended_at").in("id", allLeads.slice(i, i + 200)).not("trial_attended_at", "is", null);
+    for (const l of (ls ?? []) as Array<{ id: string; converted_at: string | null }>) {
+      attended.add(l.id);
+      if (l.converted_at) converted.add(l.id);
+    }
+  }
+  for (const [tid, all] of leadsBy) {
+    const leads = [...all].filter(id => attended.has(id));
+    const trials = leads.length;
+    const conversions = leads.filter(id => converted.has(id)).length;
+    out.set(tid, { trials, conversions, rate: trials ? (conversions / trials) * 100 : null });
+  }
+  return out;
+}
