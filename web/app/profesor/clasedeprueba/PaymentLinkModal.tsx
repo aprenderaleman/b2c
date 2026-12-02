@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { ManualWaBox, type ManualWa } from "@/components/closer/ManualWaBox";
 import { useRouter } from "next/navigation";
 import {
   RITMOS,
@@ -40,6 +41,9 @@ export function PaymentLinkModal({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  // Closer (Gelfis 2026-12-02): el servidor devuelve el WhatsApp para
+  // enviarlo a mano (pending_manual) — se muestra en la pantalla de éxito.
+  const [manualWa, setManualWa] = useState<ManualWa | null>(null);
 
   const [goalId, setGoalId] = useState<GoalId>("a1_a2");
   const [ritmoId, setRitmoId] = useState<RitmoId>("viajero");
@@ -101,9 +105,12 @@ export function PaymentLinkModal({
           headers: { "content-type": "application/json" },
           body: JSON.stringify(body),
         });
+        const j = await res.json().catch(() => ({}));
         if (!res.ok) {
-          const j = await res.json().catch(() => ({}));
           throw new Error(j.error || `HTTP ${res.status}`);
+        }
+        if (j.pending_manual) {
+          setManualWa({ text: j.wa_text ?? "", link: j.wa_link ?? null, emailSent: typeof j.email_sent === "boolean" ? j.email_sent : null });
         }
         setSent(true);
         router.refresh();
@@ -125,11 +132,15 @@ export function PaymentLinkModal({
           <div className="text-center py-6">
             <div className="text-4xl mb-3">✅</div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-50">
-              Enlace enviado
+              {manualWa ? "Enlace de inscripción listo" : "Enlace enviado"}
             </h2>
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              {leadName} recibio el enlace de inscripcion por WhatsApp y email.
-            </p>
+            {manualWa ? (
+              <div className="mt-4"><ManualWaBox wa={manualWa} /></div>
+            ) : (
+              <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+                {leadName} recibio el enlace de inscripcion por WhatsApp y email.
+              </p>
+            )}
             <button
               onClick={onClose}
               className="btn-primary mt-5"

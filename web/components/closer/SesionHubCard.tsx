@@ -13,6 +13,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { PriorityBadges, summarizeQualification } from "@/components/admin/PriorityBadge";
+import { ManualWaBox, type ManualWa } from "./ManualWaBox";
 
 export type SesionRow = {
   classId: string;
@@ -50,6 +51,7 @@ export function SesionHubCard({ row, closerName, fichaHref }: {
 }) {
   const router = useRouter();
   const [rescheduling, setRescheduling] = useState(false);
+  const [manualWa, setManualWa] = useState<ManualWa | null>(null);
 
   const handleReagendar = async () => {
     if (!confirm(
@@ -69,7 +71,12 @@ export function SesionHubCard({ row, closerName, fichaHref }: {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.reason ?? `HTTP ${res.status}`);
-      alert("Mensaje de reagendar sesión enviado.");
+      if (json.pending_manual) {
+        // Closer: WhatsApp manual (Gelfis 2026-12-02)
+        setManualWa({ text: json.wa_text ?? "", link: json.wa_link ?? null, emailSent: null });
+      } else {
+        alert("Mensaje de reagendar sesión enviado.");
+      }
       router.refresh();
     } catch (err) {
       alert(err instanceof Error ? err.message : "Error al enviar reagendamiento");
@@ -190,6 +197,19 @@ export function SesionHubCard({ row, closerName, fichaHref }: {
           </div>
         </div>
       </div>
+      {manualWa && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4" role="dialog" aria-modal="true"
+             onClick={(e) => { if (e.target === e.currentTarget) setManualWa(null); }}>
+          <div className="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50">Enlace de reagenda de la sesión listo</h3>
+            <ManualWaBox wa={manualWa} />
+            <button type="button" onClick={() => setManualWa(null)}
+                    className="w-full text-center text-sm font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl py-2 hover:bg-slate-50 dark:hover:bg-slate-800">
+              Listo
+            </button>
+          </div>
+        </div>
+      )}
     </article>
   );
 }

@@ -1,6 +1,7 @@
 import { auth } from "./auth";
 import { getTeacherByUserId } from "./academy";
 import { supabaseAdmin } from "./supabase";
+import { getImpersonation } from "./impersonation";
 
 export async function assertTeacherOwnsTrialLead(
   userId: string,
@@ -94,6 +95,15 @@ export async function requireTeacherSession(opts?: { allowCloser?: boolean }) {
   const allowed = ["teacher", "admin", "superadmin", ...(opts?.allowCloser ? ["closer"] : [])];
   if (!role || !allowed.includes(role)) {
     throw new Error("forbidden");
+  }
+  // Admin en "Ver como closer" → actúa COMO ese closer (Gelfis 2026-12-02):
+  // antes el servidor lo trataba como admin y tomaba el camino viejo
+  // (WhatsApp automático de Stiv) en las rutas compartidas con el closer.
+  if (opts?.allowCloser && (role === "admin" || role === "superadmin")) {
+    const imp = await getImpersonation();
+    if (imp?.target_role === "closer") {
+      return { id: imp.target_id, email: (session.user.email ?? "") as string, role: "closer" };
+    }
   }
   return session.user as { id: string; email: string; role: string };
 }

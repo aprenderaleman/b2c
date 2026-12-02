@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { sendSesionRescheduleLinkMessage } from "@/lib/admin-actions";
 import { registerContact, actorFromPanelUser } from "@/lib/contacts";
+import { resolveCloserActor } from "@/lib/closer-auth";
+import { logCloserAction } from "@/lib/closer-actions";
 
 /**
  * POST /api/closer/leads/[id]/send-sesion-reschedule-link
@@ -25,11 +27,23 @@ export async function POST(
   }
 
   const { id: leadId } = await params;
-  const actorName = (session.user.name ?? session.user.email ?? "closer") as string;
+  // Closer real o admin en "Ver como closer" → WhatsApp manual (Gelfis
+  // 2026-12-02); el contacto cuenta para su atribución.
+  const closer = await resolveCloserActor();
+  const actorName = closer?.name ?? ((session.user.name ?? session.user.email ?? "closer") as string);
 
-  const result = await sendSesionRescheduleLinkMessage(leadId, { actorName });
+  const result = await sendSesionRescheduleLinkMessage(leadId, { actorName, manualWa: !!closer });
   if (!result.ok) {
     return NextResponse.json({ ok: false, reason: result.reason }, { status: 400 });
+  }
+
+  if (closer) {
+    await logCloserAction({
+      closerId: closer.id, leadId, tipo: "whatsapp",
+      contenido: "Enlace de reagenda de la sesión de plan preparado para envío manual por WhatsApp",
+      resultado: "reagendado",
+    }).catch(() => {});
+    return NextResponse.json({ ok: true, pending_manual: true, wa_text: result.waText ?? null, wa_link: result.waLink ?? null });
   }
 
   await registerContact({

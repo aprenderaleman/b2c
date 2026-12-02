@@ -120,7 +120,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     });
 
     // WhatsApp al lead — mismo kind whitelisted que la oferta individual.
-    const wa = await sendWhatsappText(lead.whatsapp_normalized, message, { kind: "trial_inscription_initial" });
+    // Closer (Gelfis 2026-12-02): WhatsApp manual — no sale automático.
+    const wa = gCloserId
+      ? { ok: false as const, reason: "manual" }
+      : await sendWhatsappText(lead.whatsapp_normalized, message, { kind: "trial_inscription_initial" });
 
     // Lead a trial_attended + awaiting payment (espejo reducido de
     // markTrialAttendedAwaitingConversion, sin sus mensajes automáticos).
@@ -165,6 +168,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
       });
     }
 
+    if (gCloserId) {
+      const waLinkG = lead.whatsapp_normalized
+        ? `https://api.whatsapp.com/send?phone=${lead.whatsapp_normalized.replace(/^\+/, "")}&text=${encodeURIComponent(message)}`
+        : null;
+      return NextResponse.json({ ok: true, url, pending_manual: true, wa_text: message, wa_link: waLinkG, email_sent: false });
+    }
     return NextResponse.json({ ok: true, url, waSent: wa.ok, waReason: wa.ok ? null : (wa.reason ?? "error") });
   }
 
@@ -329,7 +338,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     isOneTime,
   };
 
-  await markTrialAttendedAwaitingConversion(leadId, attendedOpts);
+  // Closer (Gelfis 2026-12-02): WhatsApp manual + email automático.
+  let closerManual: { waText?: string; waLink?: string | null; emailSent?: boolean } | null = null;
+  if (closerId) {
+    const { data: cu } = await sb.from("users").select("full_name").eq("id", closerId).maybeSingle();
+    const r = await markTrialAttendedAwaitingConversion(leadId, attendedOpts, {
+      manualWa: true,
+      closerName: (cu as { full_name: string | null } | null)?.full_name ?? undefined,
+    });
+    closerManual = r ?? null;
+  } else {
+    await markTrialAttendedAwaitingConversion(leadId, attendedOpts);
+  }
 
   if (closerId) {
     // Atribución de comisión: acciones_closer (el espejo crea la fila
@@ -349,5 +369,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     });
   }
 
+  if (closerManual) {
+    return NextResponse.json({
+      ok: true, ofertaId, checkoutUrl,
+      pending_manual: true,
+      wa_text: closerManual.waText ?? null,
+      wa_link: closerManual.waLink ?? null,
+      email_sent: !!closerManual.emailSent,
+    });
+  }
   return NextResponse.json({ ok: true, ofertaId, checkoutUrl });
 }

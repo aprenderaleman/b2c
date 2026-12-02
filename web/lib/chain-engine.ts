@@ -307,6 +307,13 @@ export async function hasLeadPaid(
 
 // R4: transactional chains bypass the 3h minimum spacing rule
 const R4_EXEMPT_CHAINS = new Set(["chain2_link_sent", "chain5_reschedule"]);
+
+/** Cadenas disparadas por acciones del closer: sin WhatsApp automático
+ *  (Gelfis 2026-12-02) — ver guard en advanceChain. */
+export const CLOSER_MANUAL_CHAINS = new Set([
+  "chain8a_agendar", "chain8b_no_contesto", "chain8c_info", "chain8d_propuesta",
+  "chain8e_seguimiento", "chain8g_reactivacion", "sesion_attended", "sesion_absent",
+]);
 const R4_MIN_GAP_MS = 3 * 3_600_000;
 
 type ChainRow = {
@@ -346,6 +353,24 @@ export async function advanceChain(chain: ChainRow): Promise<{
       await cancelActiveChain(chain.lead_id, "payment_received");
       return { action: "skipped_paid" };
     }
+  }
+
+  // Cadenas del closer (Gelfis 2026-12-02): ningún WhatsApp automático —
+  // el closer copia y envía sus mensajes a mano. El paso NO envía nada,
+  // pero conserva lo demás (tarea del closer, avance/cierre de la cadena).
+  if (CLOSER_MANUAL_CHAINS.has(chain.chain_type)) {
+    if (step.closerTask) await createCloserTask(sb, chain.lead_id, step.closerTask);
+    const next = stepIndex + 1;
+    if (next >= def.steps.length) {
+      await completeChain(sb, chain, step);
+      return { action: "completed" };
+    }
+    await sb.from("lead_chains").update({
+      current_step: next,
+      next_fire_at: new Date(new Date(chain.started_at).getTime() + def.steps[next].delayMs).toISOString(),
+      updated_at: new Date().toISOString(),
+    }).eq("id", chain.id);
+    return { action: "skipped_paid" };
   }
 
   // Resolve template — orden de precedencia:

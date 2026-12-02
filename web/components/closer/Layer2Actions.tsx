@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CopyMessagePanel } from "./CopyMessagePanel";
 import { RITMOS, ACTION_BUTTONS, type ActionButton } from "@/lib/closer-constants";
 import { PaymentLinkModal } from "@/app/profesor/clasedeprueba/PaymentLinkModal";
+import { ManualWaBox } from "./ManualWaBox";
 
 type Props = {
   leadId: string;
@@ -31,7 +32,6 @@ export function Layer2Actions({ leadId, leadName }: Props) {
   const [rescheduling, setRescheduling] = useState(false);
   // WhatsApp de reagenda para enviar a mano (Gelfis 2026-12-02)
   const [manualWa, setManualWa] = useState<{ text: string; link: string | null; emailSent: boolean } | null>(null);
-  const [waCopied, setWaCopied] = useState(false);
 
   // Mismo comportamiento que el botón 📅 Reagendar del Trial Hub del profe
   const handleReagendar = async () => {
@@ -55,7 +55,6 @@ export function Layer2Actions({ leadId, leadName }: Props) {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.reason ?? `HTTP ${res.status}`);
-      setWaCopied(false);
       setManualWa({ text: json.waText ?? "", link: json.waLink ?? null, emailSent: !!json.emailSent });
       router.refresh();
     } catch (err) {
@@ -289,42 +288,8 @@ export function Layer2Actions({ leadId, leadName }: Props) {
           <div className="w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
             <div>
               <h3 className="text-base font-semibold text-slate-900 dark:text-slate-50">Enlace de reagenda listo</h3>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                {manualWa.emailSent
-                  ? "✅ Email enviado al lead con el enlace."
-                  : "⚠️ El email no se pudo enviar (el lead no tiene email o falló)."}
-                {" "}El WhatsApp no sale solo: cópialo y envíalo tú desde tu WhatsApp.
-              </p>
             </div>
-            {manualWa.text ? (
-              <>
-                <p className="whitespace-pre-wrap rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-3 text-sm text-slate-800 dark:text-slate-200">
-                  {manualWa.text}
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Adapta el mensaje al lead si hace falta.</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try { await navigator.clipboard.writeText(manualWa.text); setWaCopied(true); } catch { /* el texto queda visible para copiar a mano */ }
-                    }}
-                    className={`text-sm font-semibold rounded-full border px-4 py-2 ${waCopied
-                      ? "border-emerald-300 bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-200"
-                      : "border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"}`}
-                  >
-                    {waCopied ? "✓ Copiado" : "📋 Copiar mensaje"}
-                  </button>
-                  {manualWa.link && (
-                    <a href={manualWa.link} target="_blank" rel="noopener noreferrer"
-                       className="text-sm font-semibold rounded-full bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-2">
-                      💬 Abrir en WhatsApp
-                    </a>
-                  )}
-                </div>
-              </>
-            ) : (
-              <p className="text-sm text-slate-500">El lead no tiene WhatsApp registrado.</p>
-            )}
+            <ManualWaBox wa={manualWa} />
             <button type="button" onClick={() => setManualWa(null)}
                     className="w-full text-center text-sm font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-xl py-2 hover:bg-slate-50 dark:hover:bg-slate-800">
               Listo

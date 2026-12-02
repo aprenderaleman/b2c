@@ -150,7 +150,11 @@ export type AttendedOptions = {
 export async function markTrialAttendedAwaitingConversion(
   leadId: string,
   opts?: AttendedOptions,
-): Promise<void> {
+  /** Closer (Gelfis 2026-12-02): el WhatsApp NO sale automático — se
+   *  devuelve el texto para que el closer lo copie; el email sale igual y
+   *  no se programa el WhatsApp automático de +24h. */
+  mode?: { manualWa?: boolean; closerName?: string },
+): Promise<{ waText?: string; waLink?: string | null; emailSent?: boolean } | void> {
   const sb = supabaseAdmin();
   const { data: leadRow } = await sb
     .from("leads")
@@ -251,6 +255,64 @@ export async function markTrialAttendedAwaitingConversion(
       : "Lead attended trial — awaiting conversion decision. Soft follow-up scheduled +24h.",
     metadata: opts ? { pack_id: opts.packId, payment_type: opts.paymentType, objective: opts.objective, awaiting_payment: true } : null,
   });
+
+  // ── Modo closer: WhatsApp manual + email automático ────────────────
+  if (mode?.manualWa) {
+    const firstNameM = (lead?.name || "").split(/\s+/)[0] || "";
+    const closer = (mode.closerName ?? "").trim().split(/\s+/)[0] || "tu asesor";
+    const link = opts
+      ? (opts.fullUrl || getPackUrlWithOverride(opts.packId, opts.paymentType) || `https://aprender-aleman.de/inscripciones?ref=${leadId}`)
+      : `https://aprender-aleman.de/inscripciones?ref=${leadId}`;
+    const attendedMs = lead?.trial_attended_at ? new Date(lead.trial_attended_at).getTime() : Date.now();
+    const bonoFin = attendedMs + 48 * 3_600_000;
+    const bonoVivo = bonoFin > Date.now();
+    const venceTxt = new Date(bonoFin).toLocaleString("es-ES", {
+      timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
+    });
+    const waText = [
+      `¡Hola ${firstNameM}! 👋 Soy ${closer}, de Aprender-Aleman.de.`,
+      ``,
+      `Aquí tienes el enlace para inscribirte en tu plan:`,
+      `👉 ${link}`,
+      ...(bonoVivo ? [
+        ``,
+        `Si te inscribes antes del ${venceTxt} (hora de Berlín), activas tu 🎁 Bono de Acción Rápida: todas tus clases grabadas, la Serie de la academia y una clase extra de conversación con tu profe.`,
+      ] : []),
+      ``,
+      `¿Alguna duda con el pago o el plan? Escríbeme por aquí y lo resolvemos en un minuto 😊`,
+      `— ${closer}, Aprender-Aleman.de`,
+    ].join("\n");
+    const waLink = lead?.whatsapp_normalized
+      ? `https://api.whatsapp.com/send?phone=${lead.whatsapp_normalized.replace(/^\+/, "")}&text=${encodeURIComponent(waText)}`
+      : null;
+    if (waLink) {
+      await sb.from("lead_timeline").insert({
+        lead_id: leadId, type: "agent_note", author: closer,
+        content: `✍️ Enlace de inscripción preparado para enviar manualmente por WhatsApp a ${lead?.whatsapp_normalized}`,
+        metadata: { kind: "closer_wa_pending_manual", variant: "inscripcion" },
+      });
+    }
+    let emailSent = false;
+    if (lead?.email) {
+      const emailRes = await sendTrialAttendedFollowupEmail(lead.email, {
+        leadName: firstNameM || lead.name || "",
+        language: "es",
+        ctaUrl: link,
+        packName: opts ? (opts.packLabel || getPack(opts.packId)?.name || opts.packId) : undefined,
+      });
+      emailSent = emailRes.ok;
+      await sb.from("lead_timeline").insert({
+        lead_id: leadId,
+        type: emailRes.ok ? "system_message_sent" : "send_failed",
+        author: "gelfis",
+        content: emailRes.ok
+          ? `📧 Enlace de inscripción enviado por email a ${lead.email}`
+          : `📧 Falló el email del enlace de inscripción: ${emailRes.error ?? "unknown"}`,
+        metadata: { kind: "post_trial_followup", channel: "email" },
+      });
+    }
+    return { waText, waLink, emailSent };
+  }
 
   // Best-effort follow-up. Skip silently if no WhatsApp on file.
   if (!lead?.whatsapp_normalized) return;
@@ -1027,8 +1089,11 @@ export async function sendSesionRescheduleLinkMessage(
     actorName?: string;
     /** "setter": copy "como hablamos…" — el setter acaba de llamar al lead. */
     copy?: "setter";
+    /** Closer (Gelfis 2026-12-02): no enviar el WhatsApp — devolver el
+     *  texto y el enlace wa.me para que el closer lo envíe a mano. */
+    manualWa?: boolean;
   },
-): Promise<{ ok: boolean; reason?: string; waSent?: boolean; emailSent?: boolean }> {
+): Promise<{ ok: boolean; reason?: string; waSent?: boolean; emailSent?: boolean; waText?: string; waLink?: string }> {
   const actorName = opts?.actorName ?? "closer";
   const sb = supabaseAdmin();
 
@@ -1100,6 +1165,22 @@ export async function sendSesionRescheduleLinkMessage(
     : sesion
     ? `¡Hola ${firstName}! 👋\n\nHe cancelado tu sesión de plan actual. Puedes elegir un nuevo horario con este enlace:\n\n👉 ${sesionUrl}\n\nEs una videollamada de 25 minutos donde veremos tu plan personalizado de alemán. Avísame cuando hayas elegido tu nuevo horario. 😊\n\n— Aprender-Aleman.de`
     : `¡Hola ${firstName}! 👋\n\nTe comparto el enlace para agendar tu sesión de plan de alemán — eliges tu horario en un momento:\n\n👉 ${sesionUrl}\n\nEs una videollamada de 25 minutos donde veremos tu plan personalizado. 😊\n\n— Aprender-Aleman.de`;
+
+  if (opts?.manualWa) {
+    await sb.from("lead_timeline").insert({
+      lead_id: leadId,
+      type:    "agent_note",
+      author:  actorName,
+      content: `✍️ Reagendamiento de sesión preparado para enviar manualmente por WhatsApp a ${linfo.whatsapp_normalized}`,
+      metadata: { kind: "closer_wa_pending_manual", variant: "sesion_reschedule" },
+    });
+    await cancelActiveChain(leadId, "sesion_reschedule")
+      .catch(err => console.warn("[sendSesionRescheduleLinkMessage] cancelActiveChain error:", err));
+    return {
+      ok: true, waSent: false, emailSent: false, waText,
+      waLink: `https://api.whatsapp.com/send?phone=${linfo.whatsapp_normalized.replace(/^\+/, "")}&text=${encodeURIComponent(waText)}`,
+    };
+  }
 
   const waRes = await sendWhatsappText(linfo.whatsapp_normalized, waText, {
     kind: "sesion_reschedule_link",
