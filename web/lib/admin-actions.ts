@@ -716,18 +716,24 @@ export async function sendRescheduleLinkMessage(
       note?: string | null;
       teacherFirstName?: string | null;
     };
+    /** Nombre de pila del closer: firma el copy y el email de rescate. */
+    closerName?: string;
+    /** true → NO programar el WhatsApp automático de +24h (el closer hace
+     *  su propio seguimiento; Gelfis 2026-12-02). */
+    skipAutoFollowup?: boolean;
   },
 ): Promise<{ ok: boolean; reason?: string; waSent?: boolean; emailSent?: boolean; pendingManual?: boolean; waText?: string; waLink?: string }> {
   const actorName = opts?.actorName ?? "teacher";
   const sb = supabaseAdmin();
   const { data: leadInfo } = await sb
     .from("leads")
-    .select("name, whatsapp_normalized, email, language")
+    .select("name, whatsapp_normalized, email, language, goal, trial_attended_at, trial_absent_at")
     .eq("id", leadId)
     .maybeSingle();
   const linfo = leadInfo as {
     name: string | null; whatsapp_normalized: string | null;
     email: string | null; language: "es" | "de" | null;
+    goal: string | null; trial_attended_at: string | null; trial_absent_at: string | null;
   } | null;
   // Caso 2026-09-09 (número sin WhatsApp, Evolution exists:false): el
   // link debe poder viajar por email como fallback — solo abortamos si
@@ -829,6 +835,10 @@ export async function sendRescheduleLinkMessage(
   const firstName = (linfo.name || "").split(/\s+/)[0] || linfo.name || "";
   const baseUrl = (process.env.PLATFORM_URL ?? "https://b2c.aprender-aleman.de").replace(/\/$/, "");
   const rescheduleUrl = `${baseUrl}/agendar/cuando?lead=${leadId}&from=teacher_reschedule`;
+  // Rescate de no-show por el closer (Gelfis 2026-12-02): copy y email
+  // propios, firmados por el closer.
+  const isNoShowRescate = !!linfo.trial_absent_at && !linfo.trial_attended_at;
+  const closerFirst = (opts?.closerName ?? "").trim().split(/\s+/)[0] || "tu asesor";
 
   // Copy Gelfis 2026-11-15 — Msg 1 "Reagendar" (profe/setter marca).
   // Tono corto, directo al link + cierre con dream outcome.
@@ -842,6 +852,14 @@ export async function sendRescheduleLinkMessage(
         whenText:         formatBerlinFull(trial.scheduled_at, "es"),
         rescheduleUrl,
       })
+    : opts?.copy === "closer" && isNoShowRescate
+    ? await (async () => {
+        const { getCloserRescateCopy, META_LABEL } = await import("./config-copys");
+        return getCloserRescateCopy({
+          nombre: firstName, enlace: rescheduleUrl, closer: closerFirst,
+          meta: META_LABEL[linfo.goal ?? ""] ?? "tu meta con el alemán",
+        });
+      })()
     : opts?.copy === "closer"
     ? await (async () => {
         const { getCloserReagendaCopy } = await import("./config-copys");
@@ -925,6 +943,17 @@ export async function sendRescheduleLinkMessage(
             });
             return sendRaw(linfo.email!, m.subject, m.html, m.text);
           })()
+        : opts?.copy === "closer" && isNoShowRescate
+        ? await (async () => {
+            const { renderTrialRescue } = await import("./email/templates/trial-rescue");
+            const { META_LABEL } = await import("./config-copys");
+            const m = renderTrialRescue({
+              leadName: firstName, closerName: closerFirst,
+              meta: META_LABEL[linfo.goal ?? ""] ?? "tu meta con el alemán",
+              rescheduleUrl,
+            });
+            return sendRaw(linfo.email!, m.subject, m.html, m.text);
+          })()
         : await sendTrialCancelledEmail(linfo.email, {
             leadName: firstName,
             language: linfo.language === "de" ? "de" : "es",
@@ -951,11 +980,13 @@ export async function sendRescheduleLinkMessage(
 
   // Gelfis 2026-11-15: agendar follow-up +24h "reagendar" en la cola nueva.
   // Si el lead eligió nueva fecha, el cron detectará reply/booking y cancelará.
-  await schedulePostTrialFollowup({
-    leadId,
-    kind: "reagendar",
-    context: { rescheduleUrl },
-  }).catch(err => console.warn("[sendRescheduleLinkMessage] schedule followup error:", err));
+  if (!opts?.skipAutoFollowup) {
+    await schedulePostTrialFollowup({
+      leadId,
+      kind: "reagendar",
+      context: { rescheduleUrl },
+    }).catch(err => console.warn("[sendRescheduleLinkMessage] schedule followup error:", err));
+  }
 
   if (manualWa) {
     return {

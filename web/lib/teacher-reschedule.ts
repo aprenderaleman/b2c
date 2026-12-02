@@ -134,9 +134,12 @@ export async function teacherRescheduleTrial(args: {
 
   const result = await sendRescheduleLinkMessage(leadId, {
     actorName,
-    // CRM Closer F4: el closer envía el copy editable de system_config
-    // (clave closer_copy_reagenda), no el genérico del profe.
-    ...(user.role === "closer" ? { copy: "closer" as const } : {}),
+    // Closer (Gelfis 2026-12-02): el WhatsApp NO sale automático — el
+    // closer copia el texto (rescate de no-show firmado por él) y lo envía
+    // él; el email sale siempre y no se programa el WA automático de +24h.
+    ...(user.role === "closer"
+      ? { copy: "closer" as const, manualWa: true, skipAutoFollowup: true, closerName: actorName }
+      : {}),
     ...(reason ? { teacherReason: { reason, note, teacherFirstName: actorName.split(/\s+/)[0] || null } } : {}),
   });
   if (!result.ok) return { status: 400, body: { ok: false, reason: result.reason } };
@@ -149,7 +152,7 @@ export async function teacherRescheduleTrial(args: {
       closerId: user.id,
       leadId,
       tipo: "whatsapp",
-      contenido: "Enlace de reagenda de la clase de prueba enviado al lead",
+      contenido: `Enlace de reagenda de la clase de prueba: email ${result.emailSent ? "enviado" : "NO enviado"}; WhatsApp preparado para envío manual`,
       resultado: "reagendado",
     }).catch((e) => console.warn("[teacher-reschedule] logCloserAction:", e instanceof Error ? e.message : e));
   } else {
@@ -188,5 +191,15 @@ export async function teacherRescheduleTrial(args: {
     }
   }
 
-  return { status: 200, body: { ok: true, ...(reason ? { rescheduleReason: reason } : {}) } };
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      ...(reason ? { rescheduleReason: reason } : {}),
+      // Closer: texto y enlace de WhatsApp para enviar a mano.
+      ...(user.role === "closer"
+        ? { manual: true, waText: result.waText ?? null, waLink: result.waLink ?? null, emailSent: !!result.emailSent }
+        : {}),
+    },
+  };
 }

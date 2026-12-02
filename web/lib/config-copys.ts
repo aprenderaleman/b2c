@@ -57,3 +57,38 @@ export async function getCloserReagendaCopy(vars: { nombre: string; enlace: stri
   const tpl = (await getConfigValue(CLOSER_COPY_REAGENDA_KEY)) || CLOSER_COPY_REAGENDA_DEFAULT;
   return renderCopy(tpl, vars);
 }
+
+// ── Rescate de no-shows por el closer (Gelfis 2026-12-02) ────────────────
+// WhatsApp que el closer COPIA y envía él mismo (no sale automático). Se
+// usa cuando el lead no asistió a su clase de prueba. Placeholders:
+// {nombre} {enlace} {closer} {meta}. Editable sin deploy en system_config
+// (clave closer_copy_rescate).
+
+export const CLOSER_COPY_RESCATE_KEY = "closer_copy_rescate";
+
+export const CLOSER_COPY_RESCATE_DEFAULT = [
+  "¡Hola {nombre}! 👋 Soy {closer}, de Aprender-Aleman.de.",
+  "",
+  "Vi que no pudiste conectarte a tu clase de prueba — tranquilo, pasa. Te guardé el espacio: elige aquí el día y la hora que mejor te vengan, te lleva un minuto:",
+  "👉 {enlace}",
+  "",
+  "La clase es gratis: 50 minutos en vivo con tu profe, y sales sabiendo tu nivel real y el plan para {meta}.",
+  "",
+  "¿Me avisas por aquí cuando la tengas? 😊",
+  "— {closer}, Aprender-Aleman.de",
+].join("\n");
+
+/** Meta del lead (enum lead_goal) en lenguaje natural para los copys. */
+export const META_LABEL: Record<string, string> = {
+  work:            "conseguir un mejor trabajo",
+  visa:            "tus trámites y tu visa",
+  studies:         "tus estudios",
+  exam:            "tu examen oficial",
+  travel:          "tu meta con el alemán",
+  already_in_dach: "desenvolverte en tu día a día",
+};
+
+export async function getCloserRescateCopy(vars: { nombre: string; enlace: string; closer: string; meta: string }): Promise<string> {
+  const tpl = (await getConfigValue(CLOSER_COPY_RESCATE_KEY)) || CLOSER_COPY_RESCATE_DEFAULT;
+  return renderCopy(tpl, vars);
+}
