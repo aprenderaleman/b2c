@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { sendWhatsappText } from "@/lib/whatsapp";
 import {
   buildFollowupText,
+  bonoAccionRapida,
   leadRepliedSince,
   waKindFor,
   type FollowupKind,
@@ -104,13 +105,14 @@ async function run(req: Request) {
 
     const { data: leadRow } = await sb
       .from("leads")
-      .select("name, whatsapp_normalized, status, language, ai_paused_until")
+      .select("name, whatsapp_normalized, status, language, ai_paused_until, trial_attended_at")
       .eq("id", r.lead_id)
       .maybeSingle();
     const lead = leadRow as {
       name: string | null; whatsapp_normalized: string | null;
       status: string | null; language: "es" | "de" | null;
       ai_paused_until: string | null;
+      trial_attended_at: string | null;
     } | null;
 
     if (!lead) {
@@ -140,6 +142,13 @@ async function run(req: Request) {
       firstName,
       rescheduleUrl: typeof ctx.rescheduleUrl === "string" ? ctx.rescheduleUrl : undefined,
       planUrl:       typeof ctx.planUrl === "string" ? ctx.planUrl : (typeof ctx.packLink === "string" ? ctx.packLink : undefined),
+      ...(r.kind === "enviar_enlace" ? (() => {
+        const b = bonoAccionRapida(lead.trial_attended_at);
+        return {
+          bonoFin: b.vivo ? b.texto : null,
+          planName: typeof ctx.packLabel === "string" ? ctx.packLabel : undefined,
+        };
+      })() : {}),
     });
 
     const res = await sendWhatsappText(lead.whatsapp_normalized, text, {

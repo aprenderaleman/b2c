@@ -102,6 +102,27 @@ export async function leadRepliedSince(leadId: string, since: string): Promise<b
 }
 
 /**
+ * Fin real del Bono de Acción Rápida: 48 h después de la clase de prueba
+ * (trial_attended_at), no del envío del enlace. Sin fecha de asistencia
+ * se toma "ahora" (el enlace se envía al terminar la clase).
+ * Texto en hora de Berlín: "jueves 4 de diciembre a las 18:30".
+ */
+export function bonoAccionRapida(trialAttendedAt: string | null | undefined, now: number = Date.now()): {
+  vivo: boolean; fin: Date; texto: string;
+} {
+  const base = trialAttendedAt ? Date.parse(trialAttendedAt) : NaN;
+  const fin = new Date((Number.isFinite(base) ? base : now) + 48 * 3_600_000);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("es-ES", {
+      timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).formatToParts(fin).map(p => [p.type, p.value]),
+  ) as Record<string, string>;
+  const texto = `${parts.weekday} ${parts.day} de ${parts.month} a las ${parts.hour}:${parts.minute}`;
+  return { vivo: fin.getTime() > now, fin, texto };
+}
+
+/**
  * Copies de los 4 Msg 2 (+24h). Alineados con los Msg 1 ya desplegados
  * en lib/admin-actions.ts + cron/send-trial-notifications. Gelfis 2026-11-15.
  */
@@ -109,6 +130,10 @@ export function buildFollowupText(kind: FollowupKind, args: {
   firstName: string;
   rescheduleUrl?: string;
   planUrl?: string;
+  /** enviar_enlace: texto del fin del bono, o null si ya venció. */
+  bonoFin?: string | null;
+  /** enviar_enlace: nombre del plan ofrecido, si se conoce. */
+  planName?: string;
 }): string {
   const name = args.firstName || "";
   switch (kind) {
@@ -156,22 +181,39 @@ export function buildFollowupText(kind: FollowupKind, args: {
         `¿Hay algo que pueda resolverte? Dime por aquí 🙌`,
       ].join("\n");
 
-    case "enviar_enlace":
+    case "enviar_enlace": {
+      // Copy aprobado por Gelfis 2026-12-03: bono real (sin valor en €),
+      // fecha real de vencimiento y qué pasa después del pago.
+      const url = args.planUrl ?? "https://aprender-aleman.de/inscripciones";
+      if (args.bonoFin) {
+        return [
+          `Hola ${name} 👋`,
+          ``,
+          `Tu enlace de inscripción sigue activo:`,
+          `👉 ${url}`,
+          ``,
+          `Te recuerdo que tu 🎁 *Bono de Acción Rápida* vence el *${args.bonoFin}* (hora de Berlín): clase extra de conversación, todas tus clases grabadas y la Serie de la academia.`,
+          ``,
+          `Al pagar recibes tus accesos al momento y tu profe te escribe para fijar la primera clase.`,
+          ``,
+          `Si algo te frena (el precio, los horarios, cómo funciona el pago…), dímelo y lo resolvemos en 2 minutos 🙌`,
+          `— Stiv`,
+        ].join("\n");
+      }
       return [
         `Hola ${name} 👋`,
         ``,
-        `Vi que aún no has completado tu inscripción.`,
+        args.planName
+          ? `Tu enlace de inscripción sigue activo por si quieres empezar con tu plan *${args.planName}*:`
+          : `Tu enlace de inscripción sigue activo por si quieres empezar con tu plan:`,
+        `👉 ${url}`,
         ``,
-        `Tu 🎁 BONUS DE ACCIÓN RÁPIDA (valor 120 €) sigue`,
-        `disponible, pero vence mañana a esta hora.`,
+        `Al pagar recibes tus accesos al momento y tu profe te escribe para fijar la primera clase.`,
         ``,
-        `El enlace sigue activo aquí:`,
-        `👉 ${args.planUrl ?? "https://aprender-aleman.de/inscripciones"}`,
-        ``,
-        `Si algo te está frenando (duda con el precio, el plan,`,
-        `cómo funciona el pago…), dime por aquí y lo resolvemos`,
-        `en 2 minutos 🙌`,
+        `Si algo te frena, dímelo por aquí y lo vemos juntos 🙌`,
+        `— Stiv`,
       ].join("\n");
+    }
   }
 }
 

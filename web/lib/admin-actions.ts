@@ -8,7 +8,7 @@ import { getPack, getPackUrlWithOverride, type PackId, type PaymentType } from "
 import { getLeadTrialTeacher } from "./trial-compensation";
 import { assignCloserPostTrial } from "./closer-actions";
 import { startChain, cancelActiveChain } from "./chain-engine";
-import { schedulePostTrialFollowup } from "./post-trial-followups";
+import { schedulePostTrialFollowup, bonoAccionRapida } from "./post-trial-followups";
 import { OBJECTION_CHIP_TO_CHAIN, type ObjectionChip } from "./chain-definitions";
 import { buildTeacherRescheduleLeadMessage, teacherRescheduleReasonLabel, type TeacherRescheduleReason } from "./trial-reschedule-reason";
 import { formatBerlinFull } from "./time";
@@ -299,6 +299,7 @@ export async function markTrialAttendedAwaitingConversion(
         language: "es",
         ctaUrl: link,
         packName: opts ? (opts.packLabel || getPack(opts.packId)?.name || opts.packId) : undefined,
+        bonoFin: (() => { const b = bonoAccionRapida(lead.trial_attended_at); return b.vivo ? b.texto : null; })(),
       });
       emailSent = emailRes.ok;
       await sb.from("lead_timeline").insert({
@@ -325,24 +326,34 @@ export async function markTrialAttendedAwaitingConversion(
   const packLink = opts
     ? (opts.fullUrl || getPackUrlWithOverride(opts.packId, opts.paymentType) || `https://aprender-aleman.de/inscripciones?ref=${leadId}`)
     : `https://aprender-aleman.de/inscripciones?ref=${leadId}`;
+  // Copy aprobado por Gelfis 2026-12-03: bono real (sin valor en € ni
+  // guía inexistente), fecha real de fin (asistencia + 48 h) y qué pasa
+  // después del pago. Si el bono ya venció, el bloque desaparece.
+  const planName = opts ? (opts.packLabel || getPack(opts.packId)?.name || "") : "";
+  const bono = bonoAccionRapida(lead.trial_attended_at);
   const text = [
     `Hola ${firstName} 🙌`,
     ``,
-    `Aquí tienes el enlace para inscribirte oficialmente`,
-    `en la academia Aprender-Aleman.de:`,
+    planName
+      ? `¡Gracias por tu clase de prueba! Aquí tienes el enlace para inscribirte en tu plan *${planName}*:`
+      : `¡Gracias por tu clase de prueba! Aquí tienes el enlace para inscribirte en la academia:`,
     `👉 ${packLink}`,
+    ...(bono.vivo ? [
+      ``,
+      `🎁 *Bono de Acción Rápida*`,
+      `Si te inscribes antes del *${bono.texto}* (hora de Berlín), te llevas además:`,
+      `✅ Una clase extra de conversación con tu profe, gratis`,
+      `✅ Todas tus clases grabadas, para repasarlas cuando quieras`,
+      `✅ La Serie de la academia: 10 capítulos para aprender con historias`,
+    ] : []),
     ``,
-    `Si te inscribes en las próximas 48 horas,`,
-    `activas tu 🎁 BONUS DE ACCIÓN RÁPIDA (valor 120 €):`,
+    `*¿Qué pasa después del pago?*`,
+    `1️⃣ Al momento recibes por correo tus accesos a la plataforma.`,
+    `2️⃣ Tu profe te escribe por el chat para fijar tu primera clase.`,
+    `3️⃣ Desde el primer día tienes SCHULE, con tus lecciones y ejercicios, y HANS, tu asistente de alemán 24/7.`,
     ``,
-    `✅ Clase extra de conversación`,
-    `✅ Acceso a la Serie (10 capítulos exclusivos)`,
-    `✅ Guía "Tus primeras 30 frases en alemán"`,
-    ``,
-    `⏱️ Los que deciden rápido, avanzan rápido.`,
-    ``,
-    `¿Dudas con el pago o alguna opción? Escríbenos`,
-    `por aquí y te ayudamos 😊`,
+    `¿Alguna duda con el plan o el pago? Escríbeme por aquí 😊`,
+    `— Stiv, Aprender-Aleman.de`,
   ].join("\n");
 
   // Gelfis 2026-11-05 (Fase 1.5 migración v6): el follow-up post-clase
@@ -400,6 +411,7 @@ export async function markTrialAttendedAwaitingConversion(
       language: langForEmail,
       ctaUrl,
       packName,
+      bonoFin: (() => { const b = bonoAccionRapida(lead.trial_attended_at); return b.vivo ? b.texto : null; })(),
     });
 
     if (emailRes.ok) {
@@ -435,6 +447,7 @@ export async function markTrialAttendedAwaitingConversion(
       packId: opts.packId,
       paymentType: opts.paymentType,
       packLink,
+      packLabel: opts.packLabel || getPack(opts.packId)?.name || undefined,
     } : { packLink },
   }).catch(err => console.warn("[markTrialAttended] schedule followup error:", err));
 }
