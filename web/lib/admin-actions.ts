@@ -346,7 +346,7 @@ export async function markTrialAttendedAwaitingConversion(
 }
 
 /** Espera antes de enviar la oferta: absorbe correcciones rápidas del profe. */
-const OFFER_DEBOUNCE_MS = 3 * 60 * 1000;
+export const OFFER_DEBOUNCE_MS = 3 * 60 * 1000;
 
 /**
  * Msg 1 de "Enviar enlace de inscripción" (WhatsApp + email), enviado por
@@ -356,6 +356,8 @@ const OFFER_DEBOUNCE_MS = 3 * 60 * 1000;
  */
 export async function sendOfferInitialMessages(leadId: string, ctx: {
   packLink: string; packId?: string; paymentType?: string; objective?: string; packLabel?: string;
+  /** Dúo/Trío: texto editado por el profe; solo WhatsApp, sin email ni +24 h. */
+  grupoMessage?: string;
 }): Promise<{ waOk: boolean; emailOk: boolean; reason?: string }> {
   const sb = supabaseAdmin();
   const { data: leadRow } = await sb
@@ -386,6 +388,29 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
       metadata: { kind: "offer_duplicate_skipped", pack_link: packLink },
     });
     return { waOk: false, emailOk: false, reason: "duplicate_offer_24h" };
+  }
+
+  if (ctx.grupoMessage) {
+    if (!lead.whatsapp_normalized) return { waOk: false, emailOk: false, reason: "no_whatsapp_on_lead" };
+    const res = await sendWhatsappText(lead.whatsapp_normalized, ctx.grupoMessage, {
+      kind: "trial_inscription_initial", channel: "setter", leadId,
+    });
+    await sb.from("lead_timeline").insert({
+      lead_id: leadId,
+      type: res.ok ? "system_message_sent" : "send_failed",
+      author: "gelfis",
+      content: res.ok
+        ? `💬 Oferta ${ctx.packLabel ?? "Dúo/Trío"} enviada por WhatsApp a ${lead.whatsapp_normalized}`
+        : `💬 Falló el WhatsApp de la oferta ${ctx.packLabel ?? "Dúo/Trío"}: ${res.reason}`,
+      metadata: { kind: "post_trial_followup", channel: "whatsapp", category: "grupo", reason: res.ok ? undefined : res.reason },
+    });
+    if (!res.ok && isCapFailure(res.reason)) {
+      await stashPendingManualWa({
+        sb, leadId, phone: lead.whatsapp_normalized, text: ctx.grupoMessage,
+        kind: "trial_inscription_initial", reason: res.reason ?? "unknown",
+      }).catch(() => {});
+    }
+    return { waOk: res.ok, emailOk: false, reason: res.ok ? undefined : res.reason };
   }
 
   const opts = ctx.packId ? {

@@ -149,6 +149,7 @@ async function run(req: Request) {
             packLink: str("packLink") ?? `https://aprender-aleman.de/inscripciones?ref=${r.lead_id}`,
             packId: str("packId"), paymentType: str("paymentType"),
             objective: str("objective"), packLabel: str("packLabel"),
+            grupoMessage: ctx0.grupo === true ? str("message") : undefined,
           })
         : sendAttendedInitialMessages(r.lead_id, str("planUrl"))
       ).catch(e => ({ waOk: false, emailOk: false, reason: e instanceof Error ? e.message : "exception" }));

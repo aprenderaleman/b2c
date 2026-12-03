@@ -14,7 +14,8 @@ import {
   buildGroupUrl, renderGroupOfferMessage,
   type GroupFormat, type GroupLevelId, type GroupRitmo,
 } from "@/lib/group-packs";
-import { sendWhatsappText } from "@/lib/whatsapp";
+import { schedulePostTrialFollowup, cancelPendingFollowups } from "@/lib/post-trial-followups";
+import { OFFER_DEBOUNCE_MS } from "@/lib/admin-actions";
 import { logCloserAction } from "@/lib/closer-actions";
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://b2c.aprender-aleman.de").replace(/\/$/, "");
@@ -121,9 +122,26 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
 
     // WhatsApp al lead — mismo kind whitelisted que la oferta individual.
     // Closer (Gelfis 2026-12-02): WhatsApp manual — no sale automático.
-    const wa = gCloserId
-      ? { ok: false as const, reason: "manual" }
-      : await sendWhatsappText(lead.whatsapp_normalized, message, { kind: "trial_inscription_initial" });
+    // Gelfis 2026-12-03 (caso Mar): el profe ya no envía al instante. Se
+    // programa con unos minutos de espera; si corrige la oferta (o había un
+    // "Asistió" pendiente), se reemplaza y el lead recibe solo la última.
+    // Solo WhatsApp, como antes: sin email ni recordatorio +24 h.
+    let wa: { ok: boolean; reason?: string };
+    if (gCloserId) {
+      await cancelPendingFollowups(leadId, "offer_sent").catch(() => 0);
+      wa = { ok: false, reason: "manual" };
+    } else if (!lead.whatsapp_normalized) {
+      await cancelPendingFollowups(leadId, "offer_sent").catch(() => 0);
+      wa = { ok: false, reason: "no_whatsapp_on_lead" };
+    } else {
+      const sched = await schedulePostTrialFollowup({
+        leadId,
+        kind: "enviar_enlace",
+        delayMs: OFFER_DEBOUNCE_MS,
+        context: { inicial: true, grupo: true, packLink: url, message, packLabel: label },
+      }).catch(e => ({ ok: false, reason: e instanceof Error ? e.message : "schedule_failed" }));
+      wa = sched.ok ? { ok: true } : { ok: false, reason: sched.reason ?? "schedule_failed" };
+    }
 
     // Lead a trial_attended + awaiting payment (espejo reducido de
     // markTrialAttendedAwaitingConversion, sin sus mensajes automáticos).
@@ -146,7 +164,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
       lead_id: leadId,
       type: "agent_note",
       author: "system",
-      content: `👥 Oferta ${label} enviada: ${priceMonth} €/mes/persona · ${sessions} sesiones de 90 min${wa.ok ? "" : ` · ⚠️ WhatsApp NO salió (${wa.reason ?? "error"})`}`,
+      content: `👥 Oferta ${label} enviada: ${priceMonth} €/mes/persona · ${sessions} sesiones de 90 min${wa.ok ? " · WhatsApp programado (sale en unos minutos)" : ` · ⚠️ WhatsApp NO programado (${wa.reason ?? "error"})`}`,
       metadata: { kind: "offer_sent", category: "grupo", format, lvl, ritmo: r, url, wa_ok: wa.ok },
     });
 
