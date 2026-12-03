@@ -72,7 +72,7 @@ type FormState = {
 };
 
 export function RegistroForm({
-  code, invEmail, invName, rateIndividual, rango, comisionPct,
+  code, invEmail, invName, rateIndividual, rango, comisionPct, comisionAcordada,
 }: {
   code:           string;
   invEmail:       string;
@@ -80,6 +80,8 @@ export function RegistroForm({
   rateIndividual: number | null;
   rango:          string;
   comisionPct:    number | null;
+  /** true = % acordado en la invitación (manda sobre el rango). */
+  comisionAcordada?: boolean;
 }) {
   const [form, setForm] = useState<FormState>({
     name: invName,
@@ -186,10 +188,14 @@ export function RegistroForm({
           {rateIndividual != null && (
             <span>💶 Tarifa individual: <strong>{rateIndividual}€/h</strong></span>
           )}
-          <span>
-            🏅 Rango de comisión: <strong>{RANGO_LABEL[rango] ?? rango}</strong>
-            {comisionPct != null && <> ({comisionPct}%)</>}
-          </span>
+          {comisionAcordada && comisionPct != null ? (
+            <span>🤝 Comisión acordada: <strong>{comisionPct} %</strong></span>
+          ) : (
+            <span>
+              🏅 Rango de comisión: <strong>{RANGO_LABEL[rango] ?? rango}</strong>
+              {comisionPct != null && <> ({comisionPct}%)</>}
+            </span>
+          )}
         </div>
         <p className="mt-2 text-xs text-slate-500">
           Acordadas con la academia — se aplican automáticamente a tu cuenta.

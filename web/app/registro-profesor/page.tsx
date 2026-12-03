@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { validateInvitation } from "@/lib/teacher-invitations";
 import { supabaseAdmin } from "@/lib/supabase";
+import { parseCommissionPct } from "@/lib/teacher-commission";
 import { RegistroForm } from "./RegistroForm";
 
 export const dynamic  = "force-dynamic";
@@ -28,9 +29,11 @@ export default async function ProfesorRegistroPage({
 
   const inv = validation.invitation;
 
-  // % de comisión del rango para mostrarlo en "Tus condiciones".
-  let comisionPct: number | null = null;
-  try {
+  // % de comisión para "Tus condiciones": el ACORDADO en la invitación si
+  // lo hay (manda sobre el rango, como al aprobar); si no, el del rango.
+  const agreedPct = parseCommissionPct(inv.comision_pct);
+  let comisionPct: number | null = agreedPct;
+  if (agreedPct == null) try {
     const sb = supabaseAdmin();
     const { data } = await sb
       .from("config_rangos")
@@ -61,6 +64,7 @@ export default async function ProfesorRegistroPage({
           rateIndividual={inv.rate_individual_eur}
           rango={inv.rango}
           comisionPct={comisionPct}
+          comisionAcordada={agreedPct != null}
         />
       </div>
     </main>
