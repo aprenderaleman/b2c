@@ -138,7 +138,7 @@ export function PaymentLinkModal({
               <div className="mt-4"><ManualWaBox wa={manualWa} /></div>
             ) : (
               <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-                {leadName} recibio el enlace de inscripcion por WhatsApp y email.
+                {leadName} recibirá el enlace de inscripción por WhatsApp y email en unos minutos. Si te equivocaste de plan, envía ahora el correcto: solo le llegará el último.
               </p>
             )}
             <button

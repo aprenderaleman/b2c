@@ -8,7 +8,7 @@ import {
   waKindFor,
   type FollowupKind,
 } from "@/lib/post-trial-followups";
-import { sendAttendedInitialMessages } from "@/lib/admin-actions";
+import { sendAttendedInitialMessages, sendOfferInitialMessages } from "@/lib/admin-actions";
 
 /**
  * GET/POST /api/cron/post-trial-followups-24h — Gelfis 2026-11-15
@@ -135,13 +135,22 @@ async function run(req: Request) {
     // Msg 1 de "Asistió" (15 min tras marcar; Gelfis 2026-12-03). WhatsApp +
     // email, una sola vez: se marca sent ANTES de enviar (sin reintentos; si
     // el WA choca con topes va al panel manual) y deja programado el +24 h.
-    if (r.kind === "asistio_inicial") {
+    // Msg 1 de "Enviar enlace" (3 min tras la oferta; caso Mar 2026-12-03):
+    // si el profe corrigió la oferta, solo llega aquí la última.
+    const offerInicial = r.kind === "enviar_enlace" && (r.context ?? {}).inicial === true;
+    if (r.kind === "asistio_inicial" || offerInicial) {
       await sb.from("post_trial_followups")
         .update({ sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
         .eq("id", r.id);
       const ctx0 = r.context ?? {};
-      const out = await sendAttendedInitialMessages(
-        r.lead_id, typeof ctx0.planUrl === "string" ? ctx0.planUrl : undefined,
+      const str = (k: string) => (typeof ctx0[k] === "string" ? ctx0[k] as string : undefined);
+      const out = await (offerInicial
+        ? sendOfferInitialMessages(r.lead_id, {
+            packLink: str("packLink") ?? `https://aprender-aleman.de/inscripciones?ref=${r.lead_id}`,
+            packId: str("packId"), paymentType: str("paymentType"),
+            objective: str("objective"), packLabel: str("packLabel"),
+          })
+        : sendAttendedInitialMessages(r.lead_id, str("planUrl"))
       ).catch(e => ({ waOk: false, emailOk: false, reason: e instanceof Error ? e.message : "exception" }));
       if (!out.waOk && out.reason) {
         await sb.from("post_trial_followups")

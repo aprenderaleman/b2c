@@ -319,21 +319,92 @@ export async function markTrialAttendedAwaitingConversion(
     return { waText, waLink, emailSent };
   }
 
-  // Best-effort follow-up. Skip silently if no WhatsApp on file.
-  if (!lead?.whatsapp_normalized) return;
+  // Gelfis 2026-12-03 (caso Mar): el WhatsApp + email con el enlace sale
+  // 3 min después (cron post-trial-followups-24h → sendOfferInitialMessages).
+  // Si el profe corrige la oferta en ese tiempo, schedulePostTrialFollowup
+  // reemplaza la pendiente y el lead recibe SOLO la última.
+  const packLinkQ = opts
+    ? (opts.fullUrl || getPackUrlWithOverride(opts.packId, opts.paymentType) || `https://aprender-aleman.de/inscripciones?ref=${leadId}`)
+    : `https://aprender-aleman.de/inscripciones?ref=${leadId}`;
+  await schedulePostTrialFollowup({
+    leadId,
+    // Misma fila "enviar_enlace" con inicial=true (sin migración): el cron
+    // envía el Msg 1 y luego programa el +24 h normal.
+    kind: "enviar_enlace",
+    delayMs: OFFER_DEBOUNCE_MS,
+    context: {
+      inicial: true,
+      packLink: packLinkQ,
+      ...(opts ? {
+        packId: opts.packId,
+        paymentType: opts.paymentType,
+        objective: opts.objective,
+        packLabel: opts.packLabel || getPack(opts.packId)?.name || opts.packId,
+      } : {}),
+    },
+  }).catch(err => console.warn("[markTrialAttended] schedule enlace inicial error:", err));
+}
+
+/** Espera antes de enviar la oferta: absorbe correcciones rápidas del profe. */
+const OFFER_DEBOUNCE_MS = 3 * 60 * 1000;
+
+/**
+ * Msg 1 de "Enviar enlace de inscripción" (WhatsApp + email), enviado por
+ * el cron 3 min después de que el profe envía la oferta. Si ese mismo
+ * enlace ya le llegó al lead por WhatsApp en las últimas 24 h, no se
+ * repite nada. Al terminar programa el recordatorio +24 h.
+ */
+export async function sendOfferInitialMessages(leadId: string, ctx: {
+  packLink: string; packId?: string; paymentType?: string; objective?: string; packLabel?: string;
+}): Promise<{ waOk: boolean; emailOk: boolean; reason?: string }> {
+  const sb = supabaseAdmin();
+  const { data: leadRow } = await sb
+    .from("leads")
+    .select("name, language, whatsapp_normalized, email, trial_attended_at")
+    .eq("id", leadId)
+    .maybeSingle();
+  const lead = (leadRow ?? null) as {
+    name: string | null; language: "es" | "de" | null;
+    whatsapp_normalized: string | null; email: string | null;
+    trial_attended_at: string | null;
+  } | null;
+  if (!lead) return { waOk: false, emailOk: false, reason: "lead_not_found" };
+
+  const packLink = ctx.packLink;
+  const { data: prev } = await sb
+    .from("wa_delivery_tracking")
+    .select("id")
+    .eq("lead_id", leadId)
+    .eq("kind", "trial_inscription_initial")
+    .gte("sent_at", new Date(Date.now() - 24 * 3600_000).toISOString())
+    .ilike("original_text", `%${packLink}%`)
+    .limit(1);
+  if ((prev?.length ?? 0) > 0) {
+    await sb.from("lead_timeline").insert({
+      lead_id: leadId, type: "agent_note", author: "system",
+      content: "⏭️ Oferta no reenviada: el lead ya recibió este mismo enlace en las últimas 24 h",
+      metadata: { kind: "offer_duplicate_skipped", pack_link: packLink },
+    });
+    return { waOk: false, emailOk: false, reason: "duplicate_offer_24h" };
+  }
+
+  const opts = ctx.packId ? {
+    packId: ctx.packId, paymentType: ctx.paymentType ?? "", objective: ctx.objective ?? "", packLabel: ctx.packLabel,
+  } : null;
   const firstName = (lead.name || "").split(/\s+/)[0] || "";
+  let waOk = false;
+  let emailOk = false;
+  let waReason: string | undefined;
+  if (lead.whatsapp_normalized) {
 
   // Copy Gelfis 2026-11-15 — Msg 1 "Enviar enlace de inscripción".
   // Tono directo (lead ya pidió el link) + bono 134€ como refuerzo.
   // Unificamos las 3 variantes: el enlace puede venir de opts (pack
   // específico del profe) o del fallback (/inscripciones?ref=leadId).
-  const packLink = opts
-    ? (opts.fullUrl || getPackUrlWithOverride(opts.packId, opts.paymentType) || `https://aprender-aleman.de/inscripciones?ref=${leadId}`)
-    : `https://aprender-aleman.de/inscripciones?ref=${leadId}`;
   // Copy aprobado por Gelfis 2026-12-03: bono real (sin valor en € ni
   // guía inexistente), fecha real de fin (asistencia + 48 h) y qué pasa
   // después del pago. Si el bono ya venció, el bloque desaparece.
-  const planName = opts ? (opts.packLabel || getPack(opts.packId)?.name || "") : "";
+  const planName = opts?.packLabel ?? "";
   const bono = bonoAccionRapida(lead.trial_attended_at);
   const text = [
     `Hola ${firstName} 🙌`,
@@ -370,6 +441,8 @@ export async function markTrialAttendedAwaitingConversion(
     channel: "setter",
     leadId,
   });
+  waOk = res.ok;
+  waReason = res.ok ? undefined : res.reason;
   if (res.ok) {
     await sb.from("lead_timeline").insert({
       lead_id: leadId,
@@ -399,6 +472,8 @@ export async function markTrialAttendedAwaitingConversion(
     }
   }
 
+  }
+
   // ── Espejo por email ─────────────────────────────────────────────────
   // Mandamos el mismo follow-up por email cuando el lead nos dio email
   // en el funnel. Mismo wording que el WhatsApp (copy fijo de Gelfis),
@@ -406,10 +481,8 @@ export async function markTrialAttendedAwaitingConversion(
   // el WA ya fue suficiente — solo logueamos el fallo.
   if (lead?.email) {
     const langForEmail: "es" | "de" = "es";
-    const ctaUrl = opts
-      ? (opts.fullUrl || getPackUrlWithOverride(opts.packId, opts.paymentType) || `https://aprender-aleman.de/inscripciones?ref=${leadId}`)
-      : `https://aprender-aleman.de/inscripciones?ref=${leadId}`;
-    const packName = opts ? (opts.packLabel || getPack(opts.packId)?.name || opts.packId) : undefined;
+    const ctaUrl = packLink;
+    const packName = opts ? (opts.packLabel || opts.packId) : undefined;
     const emailRes = await sendTrialAttendedFollowupEmail(lead.email, {
       leadName: firstName || lead.name || "",
       language: langForEmail,
@@ -418,6 +491,7 @@ export async function markTrialAttendedAwaitingConversion(
       bonoFin: (() => { const b = bonoAccionRapida(lead.trial_attended_at); return b.vivo ? b.texto : null; })(),
     });
 
+    emailOk = emailRes.ok;
     if (emailRes.ok) {
       await sb.from("lead_timeline").insert({
         lead_id: leadId,
@@ -451,10 +525,13 @@ export async function markTrialAttendedAwaitingConversion(
       packId: opts.packId,
       paymentType: opts.paymentType,
       packLink,
-      packLabel: opts.packLabel || getPack(opts.packId)?.name || undefined,
+      packLabel: opts.packLabel || undefined,
     } : { packLink },
-  }).catch(err => console.warn("[markTrialAttended] schedule followup error:", err));
+  }).catch(err => console.warn("[sendOfferInitialMessages] schedule followup error:", err));
+
+  return { waOk, emailOk, reason: waReason };
 }
+
 
 /**
  * Flujo 2: lead asistió pero NO le enviamos enlace de pago.
