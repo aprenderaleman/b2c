@@ -559,6 +559,30 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
 
 
 /**
+ * ¿El lead ya recibió (o tiene en cola) el primer mensaje post-clase?
+ * Caso Saurelis/Mar 2026-12-03: volver a pulsar "Asistió" después de la
+ * oferta no debe mandar otro mensaje ni cancelar el recordatorio.
+ */
+async function postTrialInitialAlreadyHandled(sb: ReturnType<typeof supabaseAdmin>, leadId: string): Promise<boolean> {
+  const { data: sent } = await sb
+    .from("wa_delivery_tracking")
+    .select("id")
+    .eq("lead_id", leadId)
+    .in("kind", ["trial_attended_initial", "trial_inscription_initial"])
+    .gte("sent_at", new Date(Date.now() - 24 * 3600_000).toISOString())
+    .limit(1);
+  if ((sent?.length ?? 0) > 0) return true;
+  const { data: pend } = await sb
+    .from("post_trial_followups")
+    .select("id, kind, context")
+    .eq("lead_id", leadId)
+    .is("sent_at", null)
+    .is("cancelled_at", null);
+  return (pend ?? []).some(r =>
+    r.kind === "enviar_enlace" && (r.context as Record<string, unknown> | null)?.inicial === true);
+}
+
+/**
  * Flujo 2: lead asistió pero NO le enviamos enlace de pago.
  * Mandamos un mensaje motivacional y programamos la misma cadena
  * de follow-ups del cron post-trial-followups (usa el mismo flag
@@ -629,6 +653,15 @@ export async function markTrialAttendedNoLink(leadId: string): Promise<void> {
     metadata: { flow: "no_link", awaiting_payment: true },
   });
 
+  if (await postTrialInitialAlreadyHandled(sb, leadId)) {
+    await sb.from("lead_timeline").insert({
+      lead_id: leadId, type: "agent_note", author: "system",
+      content: "⏭️ \"Asistió\" repetido: el lead ya recibió (o tiene en cola) el mensaje post-clase; no se envía otro",
+      metadata: { kind: "attended_duplicate_skipped" },
+    });
+    return;
+  }
+
   // Gelfis 2026-12-03: el Msg 1 (WhatsApp + email) sale 15 min después
   // (cron post-trial-followups-24h → sendAttendedInitialMessages). Si el
   // profe envía la oferta antes, schedulePostTrialFollowup("enviar_enlace")
@@ -659,6 +692,13 @@ export async function sendAttendedInitialMessages(leadId: string, planUrlIn?: st
     whatsapp_normalized: string | null; email: string | null; trial_attended_at: string | null;
   } | null;
   if (!lead) return { waOk: false, emailOk: false, reason: "lead_not_found" };
+  {
+    // Defensa: si mientras tanto le llegó la oferta, no mandar "Asistió".
+    const { data: sent } = await sb.from("wa_delivery_tracking").select("id")
+      .eq("lead_id", leadId).in("kind", ["trial_attended_initial", "trial_inscription_initial"])
+      .gte("sent_at", new Date(Date.now() - 24 * 3600_000).toISOString()).limit(1);
+    if ((sent?.length ?? 0) > 0) return { waOk: false, emailOk: false, reason: "already_sent_24h" };
+  }
 
   const firstName = (lead.name || "").split(/\s+/)[0] || "";
   const planUrl = planUrlIn ?? `https://aprender-aleman.de/inscripciones?ref=${leadId}`;
