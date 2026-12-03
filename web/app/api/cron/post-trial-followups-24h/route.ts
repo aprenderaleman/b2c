@@ -8,6 +8,7 @@ import {
   waKindFor,
   type FollowupKind,
 } from "@/lib/post-trial-followups";
+import { sendAttendedInitialMessages } from "@/lib/admin-actions";
 
 /**
  * GET/POST /api/cron/post-trial-followups-24h — Gelfis 2026-11-15
@@ -131,6 +132,26 @@ async function run(req: Request) {
       await markCancelled(r.id, "lead_replied");
       cancelled++; continue;
     }
+    // Msg 1 de "Asistió" (15 min tras marcar; Gelfis 2026-12-03). WhatsApp +
+    // email, una sola vez: se marca sent ANTES de enviar (sin reintentos; si
+    // el WA choca con topes va al panel manual) y deja programado el +24 h.
+    if (r.kind === "asistio_inicial") {
+      await sb.from("post_trial_followups")
+        .update({ sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .eq("id", r.id);
+      const ctx0 = r.context ?? {};
+      const out = await sendAttendedInitialMessages(
+        r.lead_id, typeof ctx0.planUrl === "string" ? ctx0.planUrl : undefined,
+      ).catch(e => ({ waOk: false, emailOk: false, reason: e instanceof Error ? e.message : "exception" }));
+      if (!out.waOk && out.reason) {
+        await sb.from("post_trial_followups")
+          .update({ last_error: out.reason, failed_at: new Date().toISOString() })
+          .eq("id", r.id);
+      }
+      if (out.waOk || out.emailOk) sent++; else failed++;
+      if (i < rows.length - 1) await new Promise(r => setTimeout(r, GAP_MS));
+      continue;
+    }
     if (!lead.whatsapp_normalized) {
       await markCancelled(r.id, "no_whatsapp");
       cancelled++; continue;
@@ -142,7 +163,7 @@ async function run(req: Request) {
       firstName,
       rescheduleUrl: typeof ctx.rescheduleUrl === "string" ? ctx.rescheduleUrl : undefined,
       planUrl:       typeof ctx.planUrl === "string" ? ctx.planUrl : (typeof ctx.packLink === "string" ? ctx.packLink : undefined),
-      ...(r.kind === "enviar_enlace" ? (() => {
+      ...(r.kind === "enviar_enlace" || r.kind === "asistio" ? (() => {
         const b = bonoAccionRapida(lead.trial_attended_at);
         return {
           bonoFin: b.vivo ? b.texto : null,

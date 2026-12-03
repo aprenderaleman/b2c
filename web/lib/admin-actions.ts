@@ -8,7 +8,7 @@ import { getPack, getPackUrlWithOverride, type PackId, type PaymentType } from "
 import { getLeadTrialTeacher } from "./trial-compensation";
 import { assignCloserPostTrial } from "./closer-actions";
 import { startChain, cancelActiveChain } from "./chain-engine";
-import { schedulePostTrialFollowup, bonoAccionRapida } from "./post-trial-followups";
+import { schedulePostTrialFollowup, bonoAccionRapida, buildFollowupText, cancelPendingFollowups } from "./post-trial-followups";
 import { OBJECTION_CHIP_TO_CHAIN, type ObjectionChip } from "./chain-definitions";
 import { buildTeacherRescheduleLeadMessage, teacherRescheduleReasonLabel, type TeacherRescheduleReason } from "./trial-reschedule-reason";
 import { formatBerlinFull } from "./time";
@@ -257,6 +257,10 @@ export async function markTrialAttendedAwaitingConversion(
   });
 
   // ── Modo closer: WhatsApp manual + email automático ────────────────
+  // Gelfis 2026-12-03: si había un "Asistió" pendiente (sale a los 15 min),
+  // se cancela: el lead recibe solo el mensaje con el enlace de inscripción.
+  await cancelPendingFollowups(leadId, "offer_sent").catch(() => 0);
+
   if (mode?.manualWa) {
     const firstNameM = (lead?.name || "").split(/\s+/)[0] || "";
     const closer = (mode.closerName ?? "").trim().split(/\s+/)[0] || "tu asesor";
@@ -462,28 +466,23 @@ export async function markTrialAttendedNoLink(leadId: string): Promise<void> {
   const sb = supabaseAdmin();
   const { data: leadRow } = await sb
     .from("leads")
-    .select("name, language, whatsapp_normalized, email")
+    .select("whatsapp_normalized, trial_attended_at, meta")
     .eq("id", leadId)
     .maybeSingle();
   const lead = (leadRow ?? null) as {
-    name: string | null; language: "es" | "de" | null;
-    whatsapp_normalized: string | null; email: string | null;
+    whatsapp_normalized: string | null; trial_attended_at: string | null; meta: unknown;
   } | null;
 
   const followupAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
-
-  const { data: metaRow } = await sb
-    .from("leads")
-    .select("meta")
-    .eq("id", leadId)
-    .maybeSingle();
-  const existingMeta = (metaRow?.meta && typeof metaRow.meta === "object") ? metaRow.meta as Record<string, unknown> : {};
+  const existingMeta = (lead?.meta && typeof lead.meta === "object") ? lead.meta as Record<string, unknown> : {};
 
   await sb
     .from("leads")
     .update({
       status: "trial_attended",
-      trial_attended_at: new Date().toISOString(),
+      // Gelfis 2026-12-03: el plazo del bono cuenta desde la PRIMERA vez
+      // que se marca "Asistió"; volver a pulsar no lo reinicia.
+      trial_attended_at: lead?.trial_attended_at ?? new Date().toISOString(),
       next_contact_date: followupAt,
       meta: {
         ...existingMeta,
@@ -524,132 +523,138 @@ export async function markTrialAttendedNoLink(leadId: string): Promise<void> {
     lead_id: leadId,
     type: "status_change",
     author: "gelfis",
-    content: "Lead attended trial (no payment link sent). Motivational message sent. Follow-up chain active. Escalate to needs_human on any reply.",
+    content: "Lead attended trial (no payment link sent). Mensaje post-clase programado en 15 min (se cancela si el profe envía la oferta).",
     metadata: { flow: "no_link", awaiting_payment: true },
   });
 
-  if (!lead?.whatsapp_normalized) return;
-  const firstName = (lead.name || "").split(/\s+/)[0] || "";
-
-  // Copy Gelfis 2026-11-15 — Msg 1 "Asistió" (bono acción rápida).
-  // Enlace al plan personalizado + stack Grand Slam + CTA soft.
+  // Gelfis 2026-12-03: el Msg 1 (WhatsApp + email) sale 15 min después
+  // (cron post-trial-followups-24h → sendAttendedInitialMessages). Si el
+  // profe envía la oferta antes, schedulePostTrialFollowup("enviar_enlace")
+  // cancela este pendiente y el lead recibe un solo mensaje.
   const planUrl = `https://aprender-aleman.de/inscripciones?ref=${leadId}`;
-  const text = lead.language === "de"
-    ? [
-        `Hallo ${firstName} 🎉`,
-        ``,
-        `Mir wurde gesagt, dass deine Probestunde ein Erfolg war.`,
-        ``,
-        `Wie versprochen: Du hast 48 Stunden, um deinen`,
-        `🎁 BONUS FÜR SCHNELL ENTSCHLOSSENE zu aktivieren — alles GRATIS,`,
-        `wenn du dich für deinen Plan entscheidest:`,
-        ``,
-        `✅ Zusätzliche Konversationsstunde`,
-        `✅ Zugang zur Serie (10 exklusive Kapitel)`,
-        `✅ Leitfaden "Deine ersten 30 Sätze auf Deutsch"`,
-        ``,
-        `Gesamtwert: 120 € — gratis, wenn du innerhalb von 48 h entscheidest.`,
-        ``,
-        `⏱️ Wer schnell entscheidet, kommt schnell voran.`,
-        ``,
-        `Hier siehst du alle Infos, wählst die passende Option und schreibst dich offiziell ein:`,
-        `👉 ${planUrl}`,
-        ``,
-        `Brauchst du Hilfe oder hast Fragen? Schreib uns hier 😊`,
-      ].join("\n")
-    : [
-        `Hola ${firstName} 🎉`,
-        ``,
-        `Me cuentan que tu clase de prueba fue un éxito.`,
-        ``,
-        `Lo prometido: tienes 48 horas para activar tu`,
-        `🎁 BONUS DE ACCIÓN RÁPIDA — todo esto GRATIS si`,
-        `decides continuar con tu plan:`,
-        ``,
-        `✅ Clase extra de conversación`,
-        `✅ Acceso a la Serie (10 capítulos exclusivos)`,
-        `✅ Guía "Tus primeras 30 frases en alemán"`,
-        ``,
-        `Valor total: 120 € — gratis si decides en 48 h.`,
-        ``,
-        `⏱️ Los que deciden rápido, avanzan rápido.`,
-        ``,
-        `Aquí puedes ver toda la información, decidir cuál opción te encaja mejor e inscribirte oficialmente:`,
-        `👉 ${planUrl}`,
-        ``,
-        `¿Necesitas ayuda o tienes dudas? Escríbenos por aquí 😊`,
-      ].join("\n");
-
-  // Gelfis 2026-11-05 (Fase 1.5 migración v6): mismo criterio que el
-  // follow-up con link — sale por el número setter (v6) para bypassar el
-  // kill switch del v5 y mantener la conversación en un solo hilo.
-  const res = await sendWhatsappText(lead.whatsapp_normalized, text, {
-    kind: "trial_attended_initial",
-    channel: "setter",
+  await schedulePostTrialFollowup({
     leadId,
-  });
-  if (res.ok) {
-    await sb.from("lead_timeline").insert({
-      lead_id: leadId,
-      type: "system_message_sent",
-      author: "gelfis",
-      content: `💬 Mensaje motivacional post-clase enviado a ${lead.whatsapp_normalized} (sin enlace de pago)`,
-      metadata: { kind: "post_trial_followup", channel: "whatsapp", flow: "no_link" },
-    });
-  } else {
-    await sb.from("lead_timeline").insert({
-      lead_id: leadId,
-      type: "send_failed",
-      author: "gelfis",
-      content: `💬 Falló el mensaje motivacional post-clase: ${res.reason}`,
-      metadata: { kind: "post_trial_followup", channel: "whatsapp", flow: "no_link", reason: res.reason },
-    });
-    if (isCapFailure(res.reason) && lead.whatsapp_normalized) {
-      await stashPendingManualWa({
-        sb, leadId, phone: lead.whatsapp_normalized, text,
-        kind: "trial_attended_initial",
-        reason: res.reason ?? "unknown",
-      }).catch(() => {});
-    }
-  }
+    kind: "asistio_inicial",
+    context: { planUrl },
+    delayMs: 15 * 60 * 1000,
+  }).catch(err => console.warn("[markTrialAttendedNoLink] schedule inicial error:", err));
+}
 
-  // Fix Gelfis 2026-06-23: añadir email espejo del WA motivacional. Si
-  // el WA falla (Evolution caído / ban), el lead al menos tiene el email.
-  // Reuso sendPostTrialFollowupGenericEmail (copy genérico — no menciona
-  // pack porque este flow es "no link").
-  if (lead?.email) {
-    const langForEmail: "es" | "de" = "es";
-    const emailRes = await sendTrialAttendedFollowupEmail(lead.email, {
-      leadName: firstName || lead.name || "",
-      language: langForEmail,
-      ctaUrl:   `https://aprender-aleman.de/inscripciones?ref=${leadId}`,
+/**
+ * Msg 1 de "Asistió" (WhatsApp + email), enviado por el cron 15 min
+ * después de marcar la asistencia. Programa el Msg 2 (+24 h) al terminar.
+ * Copy aprobado por Gelfis 2026-12-03. Devuelve si salió algo.
+ */
+export async function sendAttendedInitialMessages(leadId: string, planUrlIn?: string): Promise<{ waOk: boolean; emailOk: boolean; reason?: string }> {
+  const sb = supabaseAdmin();
+  const { data: leadRow } = await sb
+    .from("leads")
+    .select("name, language, whatsapp_normalized, email, trial_attended_at")
+    .eq("id", leadId)
+    .maybeSingle();
+  const lead = (leadRow ?? null) as {
+    name: string | null; language: "es" | "de" | null;
+    whatsapp_normalized: string | null; email: string | null; trial_attended_at: string | null;
+  } | null;
+  if (!lead) return { waOk: false, emailOk: false, reason: "lead_not_found" };
+
+  const firstName = (lead.name || "").split(/\s+/)[0] || "";
+  const planUrl = planUrlIn ?? `https://aprender-aleman.de/inscripciones?ref=${leadId}`;
+  const bono = bonoAccionRapida(lead.trial_attended_at);
+  const bonoFin = bono.vivo ? bono.texto : null;
+
+  let waOk = false;
+  let waReason: string | undefined;
+  if (lead.whatsapp_normalized) {
+    const text = lead.language === "de"
+      ? [
+          `Hallo ${firstName} 🎉`,
+          ``,
+          `Danke für deine Probestunde! Dein Lehrer hat uns erzählt, dass sie super gelaufen ist.`,
+          ``,
+          `Hier siehst du die Pläne, wählst den passenden aus und schreibst dich ein:`,
+          `👉 ${planUrl}`,
+          ...(bono.vivo ? [
+            ``,
+            `🎁 *Bonus für schnell Entschlossene*`,
+            `Wenn du dich bis *${new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(bono.fin)} Uhr* (Berliner Zeit) einschreibst, bekommst du zusätzlich:`,
+            `✅ Eine zusätzliche Konversationsstunde mit deinem Lehrer, gratis`,
+            `✅ Alle deine Stunden als Aufnahme, zum Wiederholen, wann du willst`,
+            `✅ Die Serie der Akademie: 10 Kapitel, um mit Geschichten zu lernen`,
+          ] : []),
+          ``,
+          `*Was passiert nach der Zahlung?*`,
+          `1️⃣ Du bekommst sofort per E-Mail deine Zugangsdaten zur Plattform.`,
+          `2️⃣ Dein Lehrer schreibt dir im Chat, um deine erste Stunde festzulegen.`,
+          `3️⃣ Ab dem ersten Tag hast du SCHULE, mit deinen Lektionen und Übungen, und HANS, deinen Deutsch-Assistenten rund um die Uhr.`,
+          ``,
+          `Fragen, welcher Plan zu dir passt? Schreib mir hier, ich helfe dir 😊`,
+          `— Stiv, Aprender-Aleman.de`,
+        ].join("\n")
+      : buildFollowupText("asistio_inicial", { firstName, planUrl, bonoFin });
+
+    const res = await sendWhatsappText(lead.whatsapp_normalized, text, {
+      kind: "trial_attended_initial",
+      channel: "setter",
+      leadId,
     });
-    if (emailRes.ok) {
+    waOk = res.ok;
+    waReason = res.ok ? undefined : res.reason;
+    if (res.ok) {
       await sb.from("lead_timeline").insert({
         lead_id: leadId,
-        type:    "system_message_sent",
-        author:  "gelfis",
-        content: `📧 Email "fue un placer" enviado a ${lead.email} (sin enlace de pago)`,
-        metadata: { kind: "post_trial_followup", channel: "email", flow: "no_link" },
+        type: "system_message_sent",
+        author: "gelfis",
+        content: `💬 Mensaje post-clase enviado a ${lead.whatsapp_normalized} (sin enlace de pago)`,
+        metadata: { kind: "post_trial_followup", channel: "whatsapp", flow: "no_link" },
       });
     } else {
       await sb.from("lead_timeline").insert({
         lead_id: leadId,
-        type:    "send_failed",
-        author:  "gelfis",
-        content: `📧 Falló el email post-clase: ${emailRes.error ?? "unknown"}`,
-        metadata: { kind: "post_trial_followup", channel: "email", flow: "no_link" },
+        type: "send_failed",
+        author: "gelfis",
+        content: `💬 Falló el mensaje post-clase: ${res.reason}`,
+        metadata: { kind: "post_trial_followup", channel: "whatsapp", flow: "no_link", reason: res.reason },
       });
+      if (isCapFailure(res.reason)) {
+        await stashPendingManualWa({
+          sb, leadId, phone: lead.whatsapp_normalized, text,
+          kind: "trial_attended_initial",
+          reason: res.reason ?? "unknown",
+        }).catch(() => {});
+      }
     }
   }
 
-  // Gelfis 2026-11-15: chain1_attended desactivada. Reemplazada por
-  // un único follow-up +24h en post_trial_followups.
+  let emailOk = false;
+  if (lead.email) {
+    const emailRes = await sendTrialAttendedFollowupEmail(lead.email, {
+      leadName: firstName || lead.name || "",
+      language: "es",
+      ctaUrl: planUrl,
+      bonoFin,
+    });
+    emailOk = emailRes.ok;
+    await sb.from("lead_timeline").insert({
+      lead_id: leadId,
+      type: emailRes.ok ? "system_message_sent" : "send_failed",
+      author: "gelfis",
+      content: emailRes.ok
+        ? `📧 Email post-clase enviado a ${lead.email} (sin enlace de pago)`
+        : `📧 Falló el email post-clase: ${emailRes.error ?? "unknown"}`,
+      metadata: { kind: "post_trial_followup", channel: "email", flow: "no_link" },
+    });
+  }
+
+  // Msg 2 (+24 h con jitter). schedulePostTrialFollowup reemplaza
+  // cualquier pendiente del lead (el asistio_inicial ya está marcado sent).
   await schedulePostTrialFollowup({
     leadId,
     kind: "asistio",
     context: { planUrl },
-  }).catch(err => console.warn("[markTrialAttendedNoLink] schedule followup error:", err));
+  }).catch(err => console.warn("[sendAttendedInitialMessages] schedule +24h error:", err));
+
+  return { waOk, emailOk, reason: waReason };
 }
 
 /**

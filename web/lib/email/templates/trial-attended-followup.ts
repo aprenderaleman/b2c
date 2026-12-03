@@ -99,39 +99,62 @@ function renderESInscripcion(v: TrialAttendedFollowupVars): RenderedEmail {
   };
 }
 
+/** Copy aprobado por Gelfis 2026-12-03 para "Asistió" (sin plan elegido). */
 function renderES(v: TrialAttendedFollowupVars): RenderedEmail {
-  const subject = v.packName
-    ? `Tu plan para seguir aprendiendo alemán — ${v.packName}`
-    : `¡Fue un placer tenerte hoy, ${v.leadName}!`;
-
-  const ctaLabel = v.packName
-    ? `🚀 INSCRIBIRME · ${v.packName}`
-    : `🎓 INSCRIBIRME EN LA ACADEMIA`;
-
-  const intro = v.packName
-    ? `Acabas de terminar tu clase de prueba con nosotros. Como hablamos, te dejo el enlace directo para inscribirte en el plan que te recomendamos:`
-    : `Acabas de terminar tu clase de prueba con nosotros. Gracias por dedicar este rato — espero que te haya servido para hacerte una idea de cómo trabajamos en la academia.`;
-
-  const middle = v.packName
-    ? `Con este plan tendrás tu profesor fijo, materiales, certificado al terminar y el seguimiento de la academia para que no te quedes a medias.`
-    : `Si quieres seguir con nosotros, aquí abajo te dejo el enlace para que veas todos los planes disponibles y elijas el que mejor te encaje.`;
-
+  const name = escapeHtml(v.leadName);
+  const fin = v.bonoFin ? escapeHtml(v.bonoFin) : null;
+  const subject = v.bonoFin
+    ? `¡Gracias por tu clase de prueba, ${v.leadName}! Tu bono vence el ${v.bonoFin}`
+    : `¡Gracias por tu clase de prueba, ${v.leadName}!`;
+  const li = (s: string) => `<li style="margin:0 0 6px 0;">${s}</li>`;
+  const ul = (items: string[]) => `<ul style="margin:0 0 16px 0;padding-left:20px;color:#334155;font-size:15px;line-height:1.5;">${items.map(li).join("")}</ul>`;
+  const ol = (items: string[]) => `<ol style="margin:0 0 16px 0;padding-left:20px;color:#334155;font-size:15px;line-height:1.5;">${items.map(li).join("")}</ol>`;
+  const h3 = (s: string) => `<p style="margin:18px 0 8px 0;font-size:16px;font-weight:700;color:#0f172a;">${s}</p>`;
+  const bonoItems = [
+    "Una clase extra de conversación con tu profe, gratis",
+    "Todas tus clases grabadas, para repasarlas cuando quieras",
+    "La Serie de la academia: 10 capítulos para aprender con historias",
+  ];
+  const intro = "Gracias por tu clase de prueba. Aquí puedes ver los planes, elegir el que mejor te encaja e inscribirte:";
   const body = `
-    ${h2(`¡Hola ${escapeHtml(v.leadName)}! 👋`)}
+    ${h2(`¡Hola ${name}! 👋`)}
     ${p(intro)}
-    ${p(`<strong>${escapeHtml(middle)}</strong>`)}
-    ${bigButton(v.ctaUrl, ctaLabel, "confirm")}
-    <p style="margin:0 0 14px 0;font-size:13px;color:#64748b;">
-      <em>Un solo clic y eliges tu plan. Si tienes dudas, escríbenos </em>
+    ${bigButton(v.ctaUrl, "VER PLANES E INSCRIBIRME", "confirm")}
+    ${fin ? `${h3("🎁 Tu Bono de Acción Rápida")}${p(`Inscríbete antes del <strong>${fin}</strong> (hora de Berlín) y te llevas además:`)}${ul(bonoItems)}` : ""}
+    ${h3("Qué pasa después del pago")}
+    ${ol([
+      "Recibes al momento un correo con tus accesos a la plataforma.",
+      "Tu profe te escribe por el chat de la plataforma para fijar tu primera clase.",
+      `Desde el primer día tienes:${ul([
+        "<strong>SCHULE</strong>: tus lecciones y ejercicios del curso",
+        "<strong>HANS</strong>: tu asistente de alemán, disponible 24/7",
+        "Chat directo con tu profe y con el equipo de la academia",
+      ])}`,
+    ])}
+    <p style="margin:0 0 14px 0;font-size:14px;color:#64748b;">
+      ¿Dudas sobre qué plan elegir? Escríbenos
       <a href="${ACADEMY_WA_URL}" style="display:inline-block;background:#25D366;color:#ffffff;text-decoration:none;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:600;vertical-align:middle;line-height:1.2;">💬 WhatsApp</a>
     </p>
-    ${p(`Nos vemos pronto del otro lado.<br><em style="color:#64748b;">— Stiv · Aprender-Aleman.de</em>`)}
+    ${p(`¡Nos vemos dentro!<br><em style="color:#64748b;">— Stiv · Aprender-Aleman.de</em>`)}
   `;
   const text = [
-    `¡Hola ${v.leadName}!`, ``,
-    intro, ``, middle, ``,
+    `¡Hola ${v.leadName}! 👋`, ``,
+    intro,
     `🔗 ${v.ctaUrl}`, ``,
-    `Si tienes dudas, escríbenos por WhatsApp: ${ACADEMY_WA_URL}`, ``,
+    ...(v.bonoFin ? [
+      `🎁 Tu Bono de Acción Rápida`,
+      `Inscríbete antes del ${v.bonoFin} (hora de Berlín) y te llevas además:`,
+      ...bonoItems.map(s => `• ${s}`), ``,
+    ] : []),
+    `Qué pasa después del pago`,
+    `1. Recibes al momento un correo con tus accesos a la plataforma.`,
+    `2. Tu profe te escribe por el chat de la plataforma para fijar tu primera clase.`,
+    `3. Desde el primer día tienes:`,
+    `   • SCHULE: tus lecciones y ejercicios del curso`,
+    `   • HANS: tu asistente de alemán, disponible 24/7`,
+    `   • Chat directo con tu profe y con el equipo de la academia`, ``,
+    `¿Dudas sobre qué plan elegir? Escríbenos por WhatsApp: ${ACADEMY_WA_URL}`, ``,
+    `¡Nos vemos dentro!`,
     `— Stiv · Aprender-Aleman.de`,
   ].join("\n");
   return {

@@ -15,7 +15,7 @@
 
 import { supabaseAdmin } from "./supabase";
 
-export type FollowupKind = "asistio" | "no_asistio" | "reagendar" | "enviar_enlace";
+export type FollowupKind = "asistio" | "no_asistio" | "reagendar" | "enviar_enlace" | "asistio_inicial";
 
 const FOLLOWUP_BASE_MS = 24 * 60 * 60 * 1000;    // 24h
 const FOLLOWUP_JITTER_MS = 15 * 60 * 1000;        // ±15 min
@@ -60,6 +60,8 @@ export async function schedulePostTrialFollowup(opts: {
   leadId: string;
   kind: FollowupKind;
   context?: Record<string, unknown>;
+  /** Retraso exacto en ms (sin jitter). Por defecto +24 h con jitter ±15 min. */
+  delayMs?: number;
 }): Promise<{ ok: boolean; id?: string; dueAt?: string; reason?: string }> {
   const sb = supabaseAdmin();
 
@@ -69,7 +71,7 @@ export async function schedulePostTrialFollowup(opts: {
   const row = {
     lead_id: opts.leadId,
     kind: opts.kind,
-    due_at: computeDueAt(now),
+    due_at: opts.delayMs != null ? new Date(now.getTime() + opts.delayMs).toISOString() : computeDueAt(now),
     reference_at: now.toISOString(),
     context: opts.context ?? {},
   };
@@ -137,20 +139,67 @@ export function buildFollowupText(kind: FollowupKind, args: {
 }): string {
   const name = args.firstName || "";
   switch (kind) {
-    case "asistio":
-      // Bono vence mañana. Reuso del enlace plan.
+    case "asistio_inicial": {
+      // Msg 1 de "Asistió" (sale 15 min después de marcar). Copy aprobado
+      // por Gelfis 2026-12-03. Versión DE en lib/admin-actions.ts.
+      const url = args.planUrl ?? "https://aprender-aleman.de/inscripciones";
+      return [
+        `Hola ${name} 🎉`,
+        ``,
+        `¡Gracias por tu clase de prueba! Tu profe nos cuenta que fue muy bien.`,
+        ``,
+        `Aquí puedes ver los planes, elegir el que mejor te encaja e inscribirte:`,
+        `👉 ${url}`,
+        ...(args.bonoFin ? [
+          ``,
+          `🎁 *Bono de Acción Rápida*`,
+          `Si te inscribes antes del *${args.bonoFin}* (hora de Berlín), te llevas además:`,
+          `✅ Una clase extra de conversación con tu profe, gratis`,
+          `✅ Todas tus clases grabadas, para repasarlas cuando quieras`,
+          `✅ La Serie de la academia: 10 capítulos para aprender con historias`,
+        ] : []),
+        ``,
+        `*¿Qué pasa después del pago?*`,
+        `1️⃣ Al momento recibes por correo tus accesos a la plataforma.`,
+        `2️⃣ Tu profe te escribe por el chat para fijar tu primera clase.`,
+        `3️⃣ Desde el primer día tienes SCHULE, con tus lecciones y ejercicios, y HANS, tu asistente de alemán 24/7.`,
+        ``,
+        `¿Dudas sobre qué plan elegir? Escríbeme por aquí y te ayudo 😊`,
+        `— Stiv, Aprender-Aleman.de`,
+      ].join("\n");
+    }
+
+    case "asistio": {
+      // Msg 2 de "Asistió" (+24 h). Copy aprobado por Gelfis 2026-12-03:
+      // fecha real de fin del bono; variante sin bono si ya venció.
+      const url = args.planUrl ?? "https://aprender-aleman.de/inscripciones";
+      if (args.bonoFin) {
+        return [
+          `Hola ${name} 👋`,
+          ``,
+          `Te recuerdo que tu 🎁 *Bono de Acción Rápida* vence el *${args.bonoFin}* (hora de Berlín): clase extra de conversación, todas tus clases grabadas y la Serie de la academia.`,
+          ``,
+          `Aquí puedes elegir tu plan e inscribirte:`,
+          `👉 ${url}`,
+          ``,
+          `Al pagar recibes tus accesos al momento y tu profe te escribe para fijar la primera clase.`,
+          ``,
+          `¿Dudas sobre qué plan te encaja? Dímelo y te ayudo a elegir en 2 minutos 🙌`,
+          `— Stiv`,
+        ].join("\n");
+      }
       return [
         `Hola ${name} 👋`,
         ``,
-        `Tu BONUS DE ACCIÓN RÁPIDA (valor 120 €) vence`,
-        `mañana a esta hora.`,
+        `Si quieres seguir con tu alemán, aquí puedes elegir tu plan e inscribirte:`,
+        `👉 ${url}`,
         ``,
-        `Si quieres aprovecharlo + empezar con tu plan,`,
-        `aquí sigue disponible:`,
-        `👉 ${args.planUrl ?? "https://aprender-aleman.de/inscripciones"}`,
+        `Al pagar recibes tus accesos al momento y tu profe te escribe para fijar la primera clase.`,
         ``,
-        `¿Alguna duda que pueda resolverte? 🙌`,
+        `Si tienes dudas sobre qué plan te encaja, dímelo y lo vemos juntos 🙌`,
+        `— Stiv`,
       ].join("\n");
+    }
 
     case "no_asistio":
       return [
@@ -226,5 +275,6 @@ export function waKindFor(kind: FollowupKind): string {
     case "no_asistio":    return "trial_absent_fu24h";
     case "reagendar":     return "trial_reagendar_fu24h";
     case "enviar_enlace": return "trial_inscription_fu24h";
+    case "asistio_inicial": return "trial_attended_initial";
   }
 }
