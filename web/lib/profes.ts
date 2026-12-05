@@ -12,7 +12,7 @@
 
 // Aracely salió de la academia el 2026-10-05: su slug ya no resuelve y
 // /clase-profe?profe=aracely cae a la variante genérica.
-export type ProfeSlug = "sabine" | "jonathan" | "thomas" | "simon" | "veronica" | "sina";
+export type ProfeSlug = "sabine" | "jonathan" | "thomas" | "simon" | "veronica" | "sina" | "constanza";
 
 export type ProfeInfo = {
   slug:       ProfeSlug;
@@ -66,6 +66,14 @@ export const PROFES_MAP: Record<ProfeSlug, ProfeInfo> = {
     teacherId: "1efb3350-efe8-4c5a-b721-d27dc02f44b9",
     firstName: "Sina",
     fullName:  "Sina Hernandez Sepulveda",
+    origin:    "DE",
+    female:    true,
+  },
+  constanza: {
+    slug:      "constanza",
+    teacherId: "2fa58dab-8006-4f25-b866-ba7df87f87e3",
+    firstName: "Constanza",
+    fullName:  "Constanza Kuch Rojano",
     origin:    "DE",
     female:    true,
   },
