@@ -36,7 +36,7 @@ function isCapFailure(reason: string | undefined): boolean {
   return /^(setter_daily_cap|night_gate|hourly_cap_reached|daily_cap_reached)/.test(reason);
 }
 
-async function stashPendingManualWa(args: {
+export async function stashPendingManualWa(args: {
   sb: ReturnType<typeof supabaseAdmin>;
   leadId: string;
   phone: string;

@@ -127,6 +127,8 @@ const ALLOWED_WA_KINDS = new Set([
   "trial_absent_fu24h",
   "trial_reagendar_fu24h",
   "trial_inscription_fu24h",
+  // Reactivación única 48 h tras clase + enlace sin inscribirse (Gelfis 2026-12-07)
+  "trial_reactiv_48h",
   // trial_reminder_2h volvió al whitelist 2026-11-15 (el cron sigue activo)
   "trial_reminder_2h",
   // ACKs a respuestas del lead al T+0 (CONFIRMO/CAMBIAR/CANCELAR)

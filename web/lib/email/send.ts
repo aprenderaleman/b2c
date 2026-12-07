@@ -35,6 +35,10 @@ import {
   type TrialAttendedFollowupVars,
 } from "./templates/trial-attended-followup";
 import {
+  renderReactivacion48h,
+  type Reactivacion48hVars,
+} from "./templates/reactivacion-48h";
+import {
   renderTrialAbsentFollowup,
   type TrialAbsentFollowupVars,
 } from "./templates/trial-absent-followup";
@@ -619,6 +623,15 @@ export async function sendTrialAttendedFollowupEmail(
   vars: TrialAttendedFollowupVars,
 ): Promise<SendResult> {
   const { subject, html, text } = renderTrialAttendedFollowup(vars);
+  return sendRaw(to, subject, html, text);
+}
+
+/** Reactivación única 48 h post-clase + enlace (Gelfis 2026-12-07). */
+export async function sendReactivacion48hEmail(
+  to: string,
+  vars: Reactivacion48hVars,
+): Promise<SendResult> {
+  const { subject, html, text } = renderReactivacion48h(vars);
   return sendRaw(to, subject, html, text);
 }
 
