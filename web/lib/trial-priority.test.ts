@@ -69,7 +69,7 @@ describe("computeCloseRates", () => {
 });
 
 describe("hideOutclassedSlots", () => {
-  const s = (id: string, groupKey: string, score: number) => ({ id, groupKey, score });
+  const s = (id: string, groupKey: string, score: number, proven = true) => ({ id, groupKey, score, proven });
   it("oculta al peor si hay 2 horas claramente mejores en el mismo día y franja", () => {
     const out = hideOutclassedSlots([
       s("j1", "d1|tarde", 0.23), s("j2", "d1|tarde", 0.23), s("x1", "d1|tarde", 0.10),
@@ -80,6 +80,14 @@ describe("hideOutclassedSlots", () => {
   it("no oculta con una sola hora mejor ni con diferencia pequeña", () => {
     expect(hideOutclassedSlots([s("j1", "g", 0.23), s("x1", "g", 0.10)])).toHaveLength(2);
     expect(hideOutclassedSlots([s("a", "g", 0.16), s("b", "g", 0.16), s("c", "g", 0.13)])).toHaveLength(3);
+  });
+});
+
+describe("hideOutclassedSlots · rodaje", () => {
+  it("un profe en rodaje no tapa las horas de nadie", () => {
+    const s = (id: string, score: number, proven: boolean) => ({ id, groupKey: "g", score, proven });
+    const out = hideOutclassedSlots([s("n1", 0.151, false), s("n2", 0.151, false), s("sina", 0.10, true)]);
+    expect(out).toHaveLength(3);
   });
 });
 

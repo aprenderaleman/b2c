@@ -2,7 +2,7 @@ import { supabaseAdmin } from "./supabase";
 import { getCalendarBusy } from "./google-calendar";
 import { getConnectedTeacherIds, getTeacherCalendarBusy } from "./google-calendar-oauth";
 import {
-  getCloseRates, scoreOf, franjaOfBerlinHour, hideOutclassedSlots, type CloseRates,
+  getCloseRates, scoreOf, isProven, franjaOfBerlinHour, hideOutclassedSlots, type CloseRates,
 } from "./trial-priority";
 
 /**
@@ -87,6 +87,8 @@ type TeacherRow = {
   last_trial_at:   string | null;
   /** Tasa de cierre suavizada (trial-priority). 0 fuera del embudo de trials. */
   close_score:     number;
+  /** Fuera de rodaje: su tasa ya es fiable y puede tapar horas de otros. */
+  close_proven:    boolean;
 };
 
 type SlotOpts = {
@@ -226,6 +228,7 @@ async function computeSlots(
     trial_count_30d: stats.get(t.id)?.count ?? 0,
     last_trial_at:   stats.get(t.id)?.latestIso || null,
     close_score:     closeRates ? scoreOf(closeRates, t.id) : 0,
+    close_proven:    closeRates ? isProven(closeRates, t.id) : false,
   }));
 
   // 2. Availability windows + existing scheduled classes + bloqueos
@@ -406,7 +409,7 @@ async function computeSlots(
   const berlinHourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: BERLIN_TZ, hour: "2-digit", hourCycle: "h23" });
   const berlinDateFmt = new Intl.DateTimeFormat("en-CA", { timeZone: BERLIN_TZ });
 
-  type Picked = TrialSlot & { groupKey: string; score: number };
+  type Picked = TrialSlot & { groupKey: string; score: number; proven: boolean };
   const picked: Picked[] = [];
   for (const b of sortedBuckets) {
     // Highest close rate first; ties → fewest trials in the last 30d → least
@@ -429,6 +432,7 @@ async function computeSlots(
       teacherName: winner.full_name ?? winner.email,
       groupKey:    `${berlinDateFmt.format(start)}|${franjaOfBerlinHour(Number(berlinHourFmt.format(start)))}`,
       score:       winner.close_score,
+      proven:      winner.close_proven,
     });
   }
 

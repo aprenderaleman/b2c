@@ -63,6 +63,12 @@ export function closeScore(attended: number, converted: number, academyRate: num
   return (converted + academyRate * PRIOR_WEIGHT) / (attended + PRIOR_WEIGHT);
 }
 
+/** ¿Tiene el profe pruebas suficientes para que su tasa sea fiable? */
+export function isProven(rates: CloseRates, teacherId: string): boolean {
+  const s = rates.byTeacher.get(teacherId);
+  return !!s && !s.rampUp;
+}
+
 /** Puntuación de un profe; quien no tiene datos compite con la media. */
 export function scoreOf(rates: CloseRates, teacherId: string): number {
   return rates.byTeacher.get(teacherId)?.score ?? rates.academyRate;
@@ -181,8 +187,13 @@ export function franjaOfBerlinHour(hour: number): Franja {
  * mismo día y franja, hay suficientes horas de profes mejores. `groupKey`
  * es "fecha Berlín|franja". Nunca deja un grupo vacío: las horas del
  * mejor profe del grupo siempre se quedan.
+ *
+ * Solo tapan las horas de profes ya MEDIDOS (`proven`, fuera de rodaje).
+ * Un profe en rodaje compite con la media pero aún no ha demostrado
+ * nada: sin esta condición, un profe nuevo con 0 pruebas ocultaba todas
+ * las horas de otro en cuanto este bajaba 5 puntos de la media.
  */
-export function hideOutclassedSlots<T extends { groupKey: string; score: number }>(slots: T[]): T[] {
+export function hideOutclassedSlots<T extends { groupKey: string; score: number; proven: boolean }>(slots: T[]): T[] {
   const groups = new Map<string, T[]>();
   for (const s of slots) {
     const list = groups.get(s.groupKey) ?? [];
@@ -191,7 +202,7 @@ export function hideOutclassedSlots<T extends { groupKey: string; score: number 
   }
   return slots.filter(s => {
     const peers = groups.get(s.groupKey) ?? [];
-    const better = peers.filter(p => p.score - s.score >= HIDE_MARGIN).length;
+    const better = peers.filter(p => p.proven && p.score - s.score >= HIDE_MARGIN).length;
     return better < HIDE_MIN_BETTER_SLOTS;
   });
 }
