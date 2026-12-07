@@ -207,15 +207,31 @@ export async function allowedChatCounterparts(userId: string): Promise<Set<strin
     const teacherRow = teacher as { id: string; is_lead?: boolean };
     const { data } = await sb
       .from("student_group_members")
-      .select("student_groups!inner(teacher_id, active), students!inner(subscription_status, users!inner(id, active))")
+      .select("student_id, student_groups!inner(teacher_id, active), students!inner(subscription_status, users!inner(id, active))")
       .eq("student_groups.teacher_id", teacherRow.id)
       .eq("student_groups.active", true)
       .eq("students.users.active", true)
       .in("students.subscription_status", ["active", "paused"]);
-    for (const r of (data ?? []) as Array<{ students: unknown }>) {
+    const myStudentIds: string[] = [];
+    for (const r of (data ?? []) as Array<{ student_id: string; students: unknown }>) {
       const st = first(r.students as { users: unknown } | { users: unknown }[]);
       const u  = first(st?.users as { id: string } | { id: string }[]);
-      if (u?.id) allowed.add(u.id);
+      if (u?.id) { allowed.add(u.id); myStudentIds.push(r.student_id); }
+    }
+
+    // Profes que comparten un alumno activo pueden hablar entre ellos
+    // (Gelfis 2026-12-07: Simon y Sina con Saidys — programa + refuerzo).
+    if (myStudentIds.length) {
+      const { data: co } = await sb
+        .from("student_group_members")
+        .select("student_groups!inner(active, teachers!inner(user_id, active))")
+        .in("student_id", myStudentIds)
+        .eq("student_groups.active", true);
+      for (const r of (co ?? []) as Array<{ student_groups: unknown }>) {
+        const g = first(r.student_groups as { teachers: unknown } | { teachers: unknown }[]);
+        const t = first(g?.teachers as { user_id: string; active: boolean } | { user_id: string; active: boolean }[]);
+        if (t?.user_id && t.active && t.user_id !== userId) allowed.add(t.user_id);
+      }
     }
 
     // Lead teacher can chat with all other active teachers (Colegas)
