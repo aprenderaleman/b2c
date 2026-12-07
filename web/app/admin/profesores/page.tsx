@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getTeachers, getTeacherStudents } from "@/lib/academy";
 import { listInvitations, invitationStatus } from "@/lib/teacher-invitations";
 import { supabaseAdmin } from "@/lib/supabase";
+import { getCloseRates, scoreOf, WINDOW_DAYS, RAMP_UP_ATTENDED } from "@/lib/trial-priority";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Profesores · Admin" };
@@ -12,12 +13,22 @@ export default async function TeachersListPage({ searchParams }: { searchParams:
   const sp = await searchParams;
   const vista: "activos" | "todos" = sp.vista === "todos" ? "todos" : "activos";
 
-  const [rows, byTeacher, invitations, approvalRes] = await Promise.all([
+  const [rows, byTeacher, invitations, approvalRes, closeRates] = await Promise.all([
     getTeachers(),
     getTeacherStudents(),
     listInvitations(),
     supabaseAdmin().from("teachers").select("id, approved_at"),
+    getCloseRates({ fresh: true }).catch(() => null),
   ]);
+
+  // Orden de prioridad de las clases de prueba (Gelfis 2026-12-07): los
+  // profes que reciben trials, de mayor a menor tasa de cierre.
+  const trialRanking = closeRates
+    ? rows
+        .filter(t => t.active && t.accepts_trials)
+        .map(t => ({ t, stats: closeRates.byTeacher.get(t.id), score: scoreOf(closeRates, t.id) }))
+        .sort((a, b) => b.score - a.score || (a.t.full_name ?? "").localeCompare(b.t.full_name ?? ""))
+    : [];
 
   // Invitaciones aún sin completar (Gelfis 2026-11-27: "no veo a los
   // invitados"): pendientes de registro + expiradas sin usar. Las
@@ -91,6 +102,48 @@ export default async function TeachersListPage({ searchParams }: { searchParams:
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {closeRates && trialRanking.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">Prioridad de clases de prueba</h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-3xl">
+            Se calcula sola con la tasa de cierre de los últimos {WINDOW_DAYS} días. A la misma hora, la prueba
+            va al profe que está más arriba; sus horas tapan las de quien cierra claramente peor en el mismo día
+            y franja. Con menos de {RAMP_UP_ATTENDED} pruebas asistidas el profe está en rodaje y compite con la
+            media de la academia ({pctTxt(closeRates.academyRate)}).
+          </p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-slate-600 dark:text-slate-300">
+                <tr>
+                  <Th>#</Th><Th>Profe</Th><Th>Asistieron</Th><Th>Ventas</Th><Th>Tasa real</Th><Th>Puntuación</Th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-800 dark:text-slate-200 tabular-nums">
+                {trialRanking.map(({ t, stats, score }, i) => (
+                  <tr key={t.id}>
+                    <Td>{i + 1}</Td>
+                    <Td>
+                      <Link href={`/admin/profesores/${t.id}`} className="font-medium hover:text-brand-600 dark:hover:text-brand-400">
+                        {t.full_name || t.email}
+                      </Link>
+                      {(stats?.rampUp ?? true) && (
+                        <span className="ml-2 text-[11px] rounded-full px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                          en rodaje
+                        </span>
+                      )}
+                    </Td>
+                    <Td>{stats?.attended ?? 0}</Td>
+                    <Td>{stats?.converted ?? 0}</Td>
+                    <Td>{stats?.rate != null ? pctTxt(stats.rate) : "—"}</Td>
+                    <Td><strong>{pctTxt(score)}</strong></Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       )}
 
@@ -184,6 +237,10 @@ export default async function TeachersListPage({ searchParams }: { searchParams:
       </div>
     </main>
   );
+}
+
+function pctTxt(x: number): string {
+  return `${(x * 100).toLocaleString("es-ES", { maximumFractionDigits: 0 })} %`;
 }
 
 function fmtFecha(iso: string): string {

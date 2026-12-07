@@ -1,6 +1,9 @@
 import { supabaseAdmin } from "./supabase";
 import { getCalendarBusy } from "./google-calendar";
 import { getConnectedTeacherIds, getTeacherCalendarBusy } from "./google-calendar-oauth";
+import {
+  getCloseRates, scoreOf, franjaOfBerlinHour, hideOutclassedSlots, type CloseRates,
+} from "./trial-priority";
 
 /**
  * Trial-slot computation for the public funnel.
@@ -19,9 +22,11 @@ import { getConnectedTeacherIds, getTeacherCalendarBusy } from "./google-calenda
  *      Sat/Sun window in `teacher_availability`.
  *   4. Aggregate the resulting candidate slots across teachers and
  *      bucket by exact ISO timestamp. Each timestamp picks the
- *      "rotation winner" — the eligible teacher with the FEWEST
- *      trial classes in the last 30 days. Ties broken by least
- *      recent trial.
+ *      eligible teacher with the HIGHEST trial close rate (see
+ *      trial-priority.ts, Gelfis 2026-12-07). Ties → the teacher with
+ *      the FEWEST trial classes in the last 30 days, then least
+ *      recent trial. Hours of teachers who close clearly worse are
+ *      hidden when better ones have room in the same day and franja.
  *   5. Cap the response at 60 slots so the UI stays snappy.
  *
  * Returns an empty array if the 14-day window is dry; the caller can
@@ -80,6 +85,8 @@ type TeacherRow = {
   email:        string;
   trial_count_30d: number;
   last_trial_at:   string | null;
+  /** Tasa de cierre suavizada (trial-priority). 0 fuera del embudo de trials. */
+  close_score:     number;
 };
 
 type SlotOpts = {
@@ -203,10 +210,22 @@ async function computeSlots(
     stats.set(r.teacher_id, cur);
   }
 
+  // Prioridad por tasa de cierre: solo en el embudo de trials abierto a
+  // todo el pool. Con un profe fijo (/clase-profe, reservar, clases
+  // normales) no hay nada que priorizar. Si el cálculo falla, el embudo
+  // sigue con la rotación de siempre (fail-open).
+  const usePriority = !opts.anyTeacher && !opts.onlyTeacherId;
+  let closeRates: CloseRates | null = null;
+  if (usePriority) {
+    try { closeRates = await getCloseRates({ now }); }
+    catch (e) { console.error("[trial-slots] sin prioridad por tasa de cierre:", e); }
+  }
+
   const teachers: TeacherRow[] = teacherList.map(t => ({
     ...t,
     trial_count_30d: stats.get(t.id)?.count ?? 0,
     last_trial_at:   stats.get(t.id)?.latestIso || null,
+    close_score:     closeRates ? scoreOf(closeRates, t.id) : 0,
   }));
 
   // 2. Availability windows + existing scheduled classes + bloqueos
@@ -384,12 +403,16 @@ async function computeSlots(
 
   const sortedBuckets = [...buckets.values()].sort((a, b) => a.startMs - b.startMs);
 
-  const slots: TrialSlot[] = [];
+  const berlinHourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: BERLIN_TZ, hour: "2-digit", hourCycle: "h23" });
+  const berlinDateFmt = new Intl.DateTimeFormat("en-CA", { timeZone: BERLIN_TZ });
+
+  type Picked = TrialSlot & { groupKey: string; score: number };
+  const picked: Picked[] = [];
   for (const b of sortedBuckets) {
-    if (slots.length >= MAX_RESULTS) break;
-    // Pick the teacher with the fewest trials in the last 30d; ties → least
+    // Highest close rate first; ties → fewest trials in the last 30d → least
     // recent trial; then alphabetical for determinism.
     const winner = [...b.teachers].sort((a, b) => {
+      if (a.close_score !== b.close_score) return b.close_score - a.close_score;
       if (a.trial_count_30d !== b.trial_count_30d) return a.trial_count_30d - b.trial_count_30d;
       const al = a.last_trial_at ?? "";
       const bl = b.last_trial_at ?? "";
@@ -399,13 +422,20 @@ async function computeSlots(
       return an.localeCompare(bn);
     })[0];
 
-    slots.push({
-      startIso:    new Date(b.startMs).toISOString(),
+    const start = new Date(b.startMs);
+    picked.push({
+      startIso:    start.toISOString(),
       teacherId:   winner.id,
       teacherName: winner.full_name ?? winner.email,
+      groupKey:    `${berlinDateFmt.format(start)}|${franjaOfBerlinHour(Number(berlinHourFmt.format(start)))}`,
+      score:       winner.close_score,
     });
   }
-  return slots;
+
+  const visible = closeRates ? hideOutclassedSlots(picked) : picked;
+  return visible.slice(0, MAX_RESULTS).map(s => ({
+    startIso: s.startIso, teacherId: s.teacherId, teacherName: s.teacherName,
+  }));
 }
 
 // ─────────────────────────────────────────────────────────
