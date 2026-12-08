@@ -3,6 +3,7 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { getTeacherByUserId } from "@/lib/academy";
 import { replaceTeacherAvailability, type AvailabilityDraft } from "@/lib/availability";
+import { weeklyAvailabilityMinutes, notifyLeadsOfAvailabilityChange } from "@/lib/lead-team";
 
 /**
  * PUT /api/teacher/availability
@@ -69,7 +70,12 @@ export async function PUT(req: Request) {
   }));
 
   try {
+    const beforeMin = await weeklyAvailabilityMinutes(teacherId).catch(() => null);
     await replaceTeacherAvailability(teacherId, draft);
+    // Aviso al profe líder si cambian las horas semanales (Gelfis 2026-12-08).
+    if (beforeMin != null) {
+      await notifyLeadsOfAvailabilityChange(teacherId, beforeMin, await weeklyAvailabilityMinutes(teacherId));
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     return NextResponse.json(

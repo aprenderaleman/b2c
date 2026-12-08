@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { LeadTeamMember, LeadTeamNote, TeamCloseRate } from "@/lib/lead-team";
+import type { LeadTeamMember, LeadTeamNote, TeamCloseRate, TeamAvailability } from "@/lib/lead-team";
 
 const GOAL = 30;  // = CLOSE_RATE_GOAL (lib/lead-team.ts no se importa en cliente)
 
@@ -13,9 +13,10 @@ function waLink(phone: string) {
   return digits ? `https://wa.me/${digits}` : null;
 }
 
-export function TeamList({ members, rates, currentUserId }: {
+export function TeamList({ members, rates, availability, currentUserId }: {
   members: LeadTeamMember[];
   rates: Record<string, TeamCloseRate>;
+  availability: Record<string, TeamAvailability>;
   currentUserId: string;   // autor real (el líder, o el admin en "Ver como")
 }) {
   if (!members.length) {
@@ -23,12 +24,12 @@ export function TeamList({ members, rates, currentUserId }: {
   }
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      {members.map(m => <MemberCard key={m.teacher_id} m={m} rate={rates[m.teacher_id]} currentUserId={currentUserId} />)}
+      {members.map(m => <MemberCard key={m.teacher_id} m={m} rate={rates[m.teacher_id]} av={availability[m.teacher_id]} currentUserId={currentUserId} />)}
     </div>
   );
 }
 
-function MemberCard({ m, rate, currentUserId }: { m: LeadTeamMember; rate?: TeamCloseRate; currentUserId: string }) {
+function MemberCard({ m, rate, av, currentUserId }: { m: LeadTeamMember; rate?: TeamCloseRate; av?: TeamAvailability; currentUserId: string }) {
   const [notes, setNotes] = useState<LeadTeamNote[]>(m.notes);
   const [draft, setDraft] = useState("");
   const [open, setOpen]   = useState(true);   // notas guardadas visibles por defecto
@@ -104,6 +105,8 @@ function MemberCard({ m, rate, currentUserId }: { m: LeadTeamMember; rate?: Team
         </div>
       </dl>
 
+      {av && <AvailabilityBlock av={av} />}
+
       <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2">
         <p className="text-sm font-medium text-slate-700 dark:text-slate-200">Notas sobre {m.name.split(" ")[0]}</p>
         <textarea
@@ -159,5 +162,75 @@ function MemberCard({ m, rate, currentUserId }: { m: LeadTeamMember; rate?: Team
         )}
       </div>
     </section>
+  );
+}
+
+// Lunes primero; 0 = domingo (igual que teacher_availability.day_of_week).
+const WEEK = [
+  { d: 1, l: "Lun" }, { d: 2, l: "Mar" }, { d: 3, l: "Mié" }, { d: 4, l: "Jue" },
+  { d: 5, l: "Vie" }, { d: 6, l: "Sáb" }, { d: 0, l: "Dom" },
+];
+const fmtHours = (min: number) => `${Math.round((min / 60) * 10) / 10}`.replace(".", ",");
+const fmtDay = (ymd: string) =>
+  new Date(`${ymd}T12:00:00Z`).toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** Horario semanal del colega (hora de Berlín), solo franjas — sin alumnos. */
+function AvailabilityBlock({ av }: { av: TeamAvailability }) {
+  const [open, setOpen] = useState(false);
+  const hasAny = av.weeklyMinutes > 0;
+  return (
+    <div className="border-t border-slate-100 dark:border-slate-800 pt-3 space-y-2">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        aria-expanded={open}
+        className="flex w-full items-baseline justify-between gap-2 text-left"
+      >
+        <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+          Disponibilidad {open ? "▴" : "▾"}
+        </span>
+        <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
+          {hasAny ? `${fmtHours(av.weeklyMinutes)} h/semana` : "sin horario"}
+          {av.updatedAt && ` · cambiada el ${fmtDate(av.updatedAt)}`}
+        </span>
+      </button>
+      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+        {av.upcomingClasses} clase{av.upcomingClasses === 1 ? "" : "s"} agendada{av.upcomingClasses === 1 ? "" : "s"} en los próximos 14 días
+        {av.exceptions.length > 0 && ` · ${av.exceptions.length} cambio${av.exceptions.length === 1 ? "" : "s"} puntual${av.exceptions.length === 1 ? "" : "es"} este mes`}
+      </p>
+      {open && (
+        <div className="space-y-2">
+          <ul className="space-y-1 text-sm">
+            {WEEK.map(({ d, l }) => {
+              const slots = av.days[d] ?? [];
+              return (
+                <li key={d} className="flex gap-2">
+                  <span className="w-9 shrink-0 text-slate-500 dark:text-slate-400">{l}</span>
+                  <span className={`tabular-nums ${slots.length ? "text-slate-800 dark:text-slate-100" : "text-slate-400"}`}>
+                    {slots.length ? slots.join(" · ") : "—"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {av.exceptions.length > 0 && (
+            <ul className="space-y-1 text-xs">
+              {av.exceptions.map((e, i) => (
+                <li key={i} className="flex flex-wrap gap-x-2">
+                  <span className={`rounded-full px-1.5 font-medium ${e.kind === "apertura"
+                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                    : "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"}`}>
+                    {e.kind === "apertura" ? "Abre" : "Bloquea"}
+                  </span>
+                  <span className="text-slate-700 dark:text-slate-200">{fmtDay(e.date)} · {e.start}–{e.end}</span>
+                  {e.reason && <span className="text-slate-500 dark:text-slate-400">({e.reason})</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="text-[11px] text-slate-400">Hora de Berlín.</p>
+        </div>
+      )}
+    </div>
   );
 }

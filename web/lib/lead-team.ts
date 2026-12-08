@@ -184,3 +184,91 @@ export async function getTeamCloseRates(teacherIds: string[], days = CLOSE_RATE_
   }
   return out;
 }
+
+// ── Disponibilidad del equipo (Gelfis 2026-12-08, petición de Jonathan) ──
+// El líder ve el horario semanal de cada colega (solo franjas, sin alumnos),
+// cuándo lo cambió por última vez, sus bloqueos/aperturas próximos y cuántas
+// clases tiene ya agendadas en los próximos 14 días.
+
+export type TeamAvailability = {
+  /** Franjas disponibles por día (0=domingo … 6=sábado), "HH:MM–HH:MM". */
+  days:          Record<number, string[]>;
+  weeklyMinutes: number;
+  updatedAt:     string | null;
+  exceptions:    Array<{ date: string; start: string; end: string; kind: "bloqueo" | "apertura"; reason: string | null }>;
+  upcomingClasses: number;   // clases agendadas (incl. pruebas) en los próximos 14 días
+};
+
+const hhmm = (t: string) => t.slice(0, 5);
+const minutesOf = (a: string, b: string) => {
+  const [h1, m1] = a.split(":").map(Number), [h2, m2] = b.split(":").map(Number);
+  return (h2 * 60 + m2) - (h1 * 60 + m1);
+};
+
+/** Minutos semanales disponibles de un profe (para detectar cambios). */
+export async function weeklyAvailabilityMinutes(teacherId: string): Promise<number> {
+  const { data } = await supabaseAdmin().from("teacher_availability")
+    .select("start_time, end_time, available").eq("teacher_id", teacherId);
+  return ((data ?? []) as Array<{ start_time: string; end_time: string; available: boolean }>)
+    .reduce((s, b) => s + (b.available ? Math.max(0, minutesOf(b.start_time, b.end_time)) : 0), 0);
+}
+
+export async function getTeamAvailability(teacherIds: string[]): Promise<Map<string, TeamAvailability>> {
+  const out = new Map<string, TeamAvailability>(teacherIds.map(id => [id, { days: {}, weeklyMinutes: 0, updatedAt: null, exceptions: [], upcomingClasses: 0 }]));
+  if (!teacherIds.length) return out;
+  const sb = supabaseAdmin();
+  const todayBerlin = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date());
+  const in30 = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date(Date.now() + 30 * 864e5));
+  const [av, ex, cl] = await Promise.all([
+    sb.from("teacher_availability").select("teacher_id, day_of_week, start_time, end_time, available, created_at, updated_at")
+      .in("teacher_id", teacherIds).order("start_time"),
+    sb.from("teacher_availability_exceptions").select("teacher_id, date, start_time, end_time, kind, reason")
+      .in("teacher_id", teacherIds).gte("date", todayBerlin).lte("date", in30).order("date").order("start_time"),
+    sb.from("classes").select("teacher_id").in("teacher_id", teacherIds).eq("status", "scheduled")
+      .gte("scheduled_at", new Date().toISOString()).lt("scheduled_at", new Date(Date.now() + 14 * 864e5).toISOString()),
+  ]);
+  for (const b of (av.data ?? []) as Array<{ teacher_id: string; day_of_week: number; start_time: string; end_time: string; available: boolean; created_at: string; updated_at: string }>) {
+    const r = out.get(b.teacher_id)!;
+    const ts = b.updated_at > b.created_at ? b.updated_at : b.created_at;
+    if (!r.updatedAt || ts > r.updatedAt) r.updatedAt = ts;
+    if (!b.available) continue;
+    (r.days[b.day_of_week] ??= []).push(`${hhmm(b.start_time)}–${hhmm(b.end_time)}`);
+    r.weeklyMinutes += Math.max(0, minutesOf(b.start_time, b.end_time));
+  }
+  for (const e of (ex.data ?? []) as Array<{ teacher_id: string; date: string; start_time: string; end_time: string; kind: "bloqueo" | "apertura" | null; reason: string | null }>) {
+    out.get(e.teacher_id)!.exceptions.push({ date: e.date, start: hhmm(e.start_time), end: hhmm(e.end_time), kind: e.kind ?? "bloqueo", reason: e.reason });
+  }
+  for (const c of (cl.data ?? []) as Array<{ teacher_id: string }>) out.get(c.teacher_id)!.upcomingClasses++;
+  return out;
+}
+
+/**
+ * Aviso al líder (campana, in-app) cuando un colega cambia su horario
+ * semanal: "Sina ha cambiado su disponibilidad: 20 h → 14 h por semana".
+ * Nunca falla el guardado.
+ */
+export async function notifyLeadsOfAvailabilityChange(teacherId: string, beforeMin: number, afterMin: number): Promise<void> {
+  try {
+    if (beforeMin === afterMin) return;
+    const sb = supabaseAdmin();
+    const { data: t } = await sb.from("teachers").select("is_lead, users!inner(full_name, role)").eq("id", teacherId).maybeSingle();
+    const row = t as { is_lead?: boolean; users: { full_name: string | null; role: string } | Array<{ full_name: string | null; role: string }> } | null;
+    const u = row ? (Array.isArray(row.users) ? row.users[0] : row.users) : null;
+    if (!row || row.is_lead || u?.role !== "teacher") return;
+    const { data: leads } = await sb.from("teachers").select("user_id").eq("is_lead", true).eq("active", true);
+    const { createNotification } = await import("./notifications");
+    const h = (m: number) => `${Math.round((m / 60) * 10) / 10}`.replace(".", ",");
+    const name = (u.full_name ?? "Un profe").split(" ")[0];
+    const verb = afterMin < beforeMin ? "ha reducido" : "ha ampliado";
+    for (const l of (leads ?? []) as Array<{ user_id: string }>) {
+      await createNotification({
+        user_id: l.user_id, type: "generic",
+        title:   `${name} ${verb} su disponibilidad`,
+        body:    `${h(beforeMin)} h → ${h(afterMin)} h por semana. Míralo en Equipo.`,
+        link:    "/profesor/equipo",
+      });
+    }
+  } catch (e) {
+    console.error("[lead-team] notifyLeadsOfAvailabilityChange:", e);
+  }
+}

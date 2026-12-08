@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireRoleWithImpersonation } from "@/lib/rbac";
-import { getLeadTeacherId, listLeadTeam, getTeamCloseRates, CLOSE_RATE_GOAL, CLOSE_RATE_WINDOW_DAYS, type TeamCloseRate } from "@/lib/lead-team";
+import { getLeadTeacherId, listLeadTeam, getTeamCloseRates, getTeamAvailability, CLOSE_RATE_GOAL, CLOSE_RATE_WINDOW_DAYS, type TeamCloseRate } from "@/lib/lead-team";
 import { TeamList } from "./TeamList";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +16,10 @@ export default async function TeacherTeamPage() {
   const leadId = await getLeadTeacherId(session.user.id);
   if (!leadId) notFound();
   const team = await listLeadTeam(leadId);
-  const rates = await getTeamCloseRates([leadId, ...team.map(m => m.teacher_id)]);
+  const [rates, availability] = await Promise.all([
+    getTeamCloseRates([leadId, ...team.map(m => m.teacher_id)]),
+    getTeamAvailability(team.map(m => m.teacher_id)),
+  ]);
   const rows = [
     { id: leadId, name: "Tú", r: rates.get(leadId)! },
     ...team.map(m => ({ id: m.teacher_id, name: m.name, r: rates.get(m.teacher_id)! })),
@@ -32,6 +35,7 @@ export default async function TeacherTeamPage() {
         <p className="text-sm text-slate-500 dark:text-slate-400">
           Los profes de la academia que acompañas como profe líder. Las notas que escribas
           quedan guardadas en el perfil de cada profe: las ves tú y la academia; el profe no las ve.
+          En cada tarjeta tienes su horario semanal; si alguien cambia sus horas te llega un aviso.
         </p>
       </header>
 
@@ -40,6 +44,7 @@ export default async function TeacherTeamPage() {
       <TeamList
         members={team}
         rates={Object.fromEntries(team.map(m => [m.teacher_id, rates.get(m.teacher_id)!]))}
+        availability={Object.fromEntries(team.map(m => [m.teacher_id, availability.get(m.teacher_id)!]))}
         currentUserId={session.impersonation?.original_user_id ?? session.user.id}
       />
     </main>
