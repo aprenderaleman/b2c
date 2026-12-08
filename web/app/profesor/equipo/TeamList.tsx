@@ -195,7 +195,7 @@ function AvailabilityBlock({ av }: { av: TeamAvailability }) {
         </span>
       </button>
       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-        {av.upcomingClasses} clase{av.upcomingClasses === 1 ? "" : "s"} agendada{av.upcomingClasses === 1 ? "" : "s"} en los próximos 14 días
+        Próximos 14 días: {av.upcomingRegular} clase{av.upcomingRegular === 1 ? "" : "s"} con alumnos · {av.upcomingTrials} prueba{av.upcomingTrials === 1 ? "" : "s"}
         {av.exceptions.length > 0 && ` · ${av.exceptions.length} cambio${av.exceptions.length === 1 ? "" : "s"} puntual${av.exceptions.length === 1 ? "" : "es"} este mes`}
       </p>
       {open && (

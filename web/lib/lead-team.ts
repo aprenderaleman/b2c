@@ -196,7 +196,8 @@ export type TeamAvailability = {
   weeklyMinutes: number;
   updatedAt:     string | null;
   exceptions:    Array<{ date: string; start: string; end: string; kind: "bloqueo" | "apertura"; reason: string | null }>;
-  upcomingClasses: number;   // clases agendadas (incl. pruebas) en los próximos 14 días
+  upcomingTrials:  number;   // clases de prueba agendadas en los próximos 14 días
+  upcomingRegular: number;   // clases de alumnos (no prueba) agendadas en los próximos 14 días
 };
 
 const hhmm = (t: string) => t.slice(0, 5);
@@ -214,7 +215,7 @@ export async function weeklyAvailabilityMinutes(teacherId: string): Promise<numb
 }
 
 export async function getTeamAvailability(teacherIds: string[]): Promise<Map<string, TeamAvailability>> {
-  const out = new Map<string, TeamAvailability>(teacherIds.map(id => [id, { days: {}, weeklyMinutes: 0, updatedAt: null, exceptions: [], upcomingClasses: 0 }]));
+  const out = new Map<string, TeamAvailability>(teacherIds.map(id => [id, { days: {}, weeklyMinutes: 0, updatedAt: null, exceptions: [], upcomingTrials: 0, upcomingRegular: 0 }]));
   if (!teacherIds.length) return out;
   const sb = supabaseAdmin();
   const todayBerlin = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date());
@@ -224,7 +225,7 @@ export async function getTeamAvailability(teacherIds: string[]): Promise<Map<str
       .in("teacher_id", teacherIds).order("start_time"),
     sb.from("teacher_availability_exceptions").select("teacher_id, date, start_time, end_time, kind, reason")
       .in("teacher_id", teacherIds).gte("date", todayBerlin).lte("date", in30).order("date").order("start_time"),
-    sb.from("classes").select("teacher_id").in("teacher_id", teacherIds).eq("status", "scheduled")
+    sb.from("classes").select("teacher_id, is_trial").in("teacher_id", teacherIds).eq("status", "scheduled")
       .gte("scheduled_at", new Date().toISOString()).lt("scheduled_at", new Date(Date.now() + 14 * 864e5).toISOString()),
   ]);
   for (const b of (av.data ?? []) as Array<{ teacher_id: string; day_of_week: number; start_time: string; end_time: string; available: boolean; created_at: string; updated_at: string }>) {
@@ -238,7 +239,10 @@ export async function getTeamAvailability(teacherIds: string[]): Promise<Map<str
   for (const e of (ex.data ?? []) as Array<{ teacher_id: string; date: string; start_time: string; end_time: string; kind: "bloqueo" | "apertura" | null; reason: string | null }>) {
     out.get(e.teacher_id)!.exceptions.push({ date: e.date, start: hhmm(e.start_time), end: hhmm(e.end_time), kind: e.kind ?? "bloqueo", reason: e.reason });
   }
-  for (const c of (cl.data ?? []) as Array<{ teacher_id: string }>) out.get(c.teacher_id)!.upcomingClasses++;
+  for (const c of (cl.data ?? []) as Array<{ teacher_id: string; is_trial: boolean | null }>) {
+    const r = out.get(c.teacher_id)!;
+    if (c.is_trial) r.upcomingTrials++; else r.upcomingRegular++;
+  }
   return out;
 }
 
