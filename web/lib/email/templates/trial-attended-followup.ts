@@ -22,6 +22,10 @@ export type TrialAttendedFollowupVars = {
   /** Fin del Bono de Acción Rápida en texto ("jueves 4 de diciembre a
    *  las 18:30"), o null/undefined si ya venció → sin bloque de bono. */
   bonoFin?: string | null;
+  /** Presente → enlace pedido por un closer (Gelfis 2026-12-08): copy que
+   *  explica que el enlace es oficial y que sustituye a uno anterior.
+   *  "" = closer sin nombre conocido. */
+  closerName?: string;
 };
 
 /** Número de WhatsApp de la academia (V6). Gelfis 2026-12-03: nunca el
@@ -31,6 +35,7 @@ const ACADEMY_WA_URL = `https://wa.me/${ACADEMY_WA}`;
 
 export function renderTrialAttendedFollowup(v: TrialAttendedFollowupVars): RenderedEmail {
   if (v.language === "de") return renderDE(v);
+  if (v.closerName !== undefined) return renderESInscripcion(v);
   return v.packName ? renderESInscripcion(v) : renderES(v);
 }
 
@@ -39,7 +44,19 @@ function renderESInscripcion(v: TrialAttendedFollowupVars): RenderedEmail {
   const name = escapeHtml(v.leadName);
   const plan = escapeHtml(v.packName ?? "");
   const fin = v.bonoFin ? escapeHtml(v.bonoFin) : null;
-  const subject = v.bonoFin
+  const viaCloser = v.closerName !== undefined;
+  const closer = viaCloser ? (v.closerName ?? "").trim() : "";
+  const introFor = (who: string) => who
+    ? `${who}, tu asesor/a de Aprender-Aleman.de, nos pidió enviarte tu enlace de inscripción oficial. Si ya te habíamos enviado otro antes, usa este: es el de tu plan actualizado.`
+    : `Te enviamos tu enlace de inscripción oficial de Aprender-Aleman.de. Si ya te habíamos enviado otro antes, usa este: es el de tu plan actualizado.`;
+  const intro = viaCloser
+    ? introFor(escapeHtml(closer))
+    : `Gracias por tu clase de prueba. Como hablamos, aquí tienes el enlace para inscribirte en tu plan:`;
+  const introText = introFor(closer);
+  const seguro = "🔒 El pago se hace en Stripe, la plataforma de pagos segura que usamos en la academia, a nombre de Aprender-Aleman.de.";
+  const subject = viaCloser
+    ? `Tu enlace de inscripción oficial — Aprender-Aleman.de`
+    : v.bonoFin
     ? `Tu plan de alemán y tu Bono de Acción Rápida (hasta el ${v.bonoFin})`
     : `Tu plan de alemán — ${v.packName}`;
   const li = (s: string) => `<li style="margin:0 0 6px 0;">${s}</li>`;
@@ -53,8 +70,9 @@ function renderESInscripcion(v: TrialAttendedFollowupVars): RenderedEmail {
   ];
   const body = `
     ${h2(`¡Hola ${name}! 👋`)}
-    ${p(`Gracias por tu clase de prueba. Como hablamos, aquí tienes el enlace para inscribirte en tu plan:`)}
-    ${bigButton(v.ctaUrl, `INSCRIBIRME EN MI PLAN · ${v.packName}`, "confirm")}
+    ${p(intro)}
+    ${bigButton(v.ctaUrl, v.packName ? `INSCRIBIRME EN MI PLAN · ${v.packName}` : "INSCRIBIRME", "confirm")}
+    ${viaCloser ? `<p style="margin:0 0 16px 0;font-size:13px;color:#64748b;">${seguro}</p>` : ""}
     ${fin ? `${h3("🎁 Tu Bono de Acción Rápida")}${p(`Inscríbete antes del <strong>${fin}</strong> (hora de Berlín) y te llevas además:`)}${ul(bonoItems)}` : ""}
     ${h3("Qué pasa después del pago")}
     ${ol([
@@ -74,8 +92,9 @@ function renderESInscripcion(v: TrialAttendedFollowupVars): RenderedEmail {
   `;
   const text = [
     `¡Hola ${v.leadName}! 👋`, ``,
-    `Gracias por tu clase de prueba. Como hablamos, aquí tienes el enlace para inscribirte en tu plan ${plan ? v.packName : ""}:`,
+    viaCloser ? introText : `Gracias por tu clase de prueba. Como hablamos, aquí tienes el enlace para inscribirte en tu plan ${plan ? v.packName : ""}:`,
     `🔗 ${v.ctaUrl}`, ``,
+    ...(viaCloser ? [seguro, ``] : []),
     ...(v.bonoFin ? [
       `🎁 Tu Bono de Acción Rápida`,
       `Inscríbete antes del ${v.bonoFin} (hora de Berlín) y te llevas además:`,

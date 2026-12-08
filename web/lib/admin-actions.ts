@@ -150,11 +150,11 @@ export type AttendedOptions = {
 export async function markTrialAttendedAwaitingConversion(
   leadId: string,
   opts?: AttendedOptions,
-  /** Closer (Gelfis 2026-12-02): el WhatsApp NO sale automático — se
-   *  devuelve el texto para que el closer lo copie; el email sale igual y
-   *  no se programa el WhatsApp automático de +24h. */
-  mode?: { manualWa?: boolean; closerName?: string },
-): Promise<{ waText?: string; waLink?: string | null; emailSent?: boolean } | void> {
+  /** Closer (Gelfis 2026-12-08): el WhatsApp + email salen automáticos
+   *  desde el número de la academia (los leads desconfiaban de un enlace
+   *  llegado desde el móvil del closer), con copy propio y sin +24 h. */
+  mode?: { closerName?: string },
+): Promise<void> {
   const sb = supabaseAdmin();
   const { data: leadRow } = await sb
     .from("leads")
@@ -256,68 +256,9 @@ export async function markTrialAttendedAwaitingConversion(
     metadata: opts ? { pack_id: opts.packId, payment_type: opts.paymentType, objective: opts.objective, awaiting_payment: true } : null,
   });
 
-  // ── Modo closer: WhatsApp manual + email automático ────────────────
   // Gelfis 2026-12-03: si había un "Asistió" pendiente (sale a los 15 min),
   // se cancela: el lead recibe solo el mensaje con el enlace de inscripción.
   await cancelPendingFollowups(leadId, "offer_sent").catch(() => 0);
-
-  if (mode?.manualWa) {
-    const firstNameM = (lead?.name || "").split(/\s+/)[0] || "";
-    const closer = (mode.closerName ?? "").trim().split(/\s+/)[0] || "tu asesor";
-    const link = opts
-      ? (opts.fullUrl || getPackUrlWithOverride(opts.packId, opts.paymentType) || `https://aprender-aleman.de/inscripciones?ref=${leadId}`)
-      : `https://aprender-aleman.de/inscripciones?ref=${leadId}`;
-    const attendedMs = lead?.trial_attended_at ? new Date(lead.trial_attended_at).getTime() : Date.now();
-    const bonoFin = attendedMs + 48 * 3_600_000;
-    const bonoVivo = bonoFin > Date.now();
-    const venceTxt = new Date(bonoFin).toLocaleString("es-ES", {
-      timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
-    });
-    const waText = [
-      `¡Hola ${firstNameM}! 👋 Soy ${closer}, de Aprender-Aleman.de.`,
-      ``,
-      `Aquí tienes el enlace para inscribirte en tu plan:`,
-      `👉 ${link}`,
-      ...(bonoVivo ? [
-        ``,
-        `Si te inscribes antes del ${venceTxt} (hora de Berlín), activas tu 🎁 Bono de Acción Rápida: todas tus clases grabadas, la Serie de la academia y una clase extra de conversación con tu profe.`,
-      ] : []),
-      ``,
-      `¿Alguna duda con el pago o el plan? Escríbeme por aquí y lo resolvemos en un minuto 😊`,
-      `— ${closer}, Aprender-Aleman.de`,
-    ].join("\n");
-    const waLink = lead?.whatsapp_normalized
-      ? `https://api.whatsapp.com/send?phone=${lead.whatsapp_normalized.replace(/^\+/, "")}&text=${encodeURIComponent(waText)}`
-      : null;
-    if (waLink) {
-      await sb.from("lead_timeline").insert({
-        lead_id: leadId, type: "agent_note", author: closer,
-        content: `✍️ Enlace de inscripción preparado para enviar manualmente por WhatsApp a ${lead?.whatsapp_normalized}`,
-        metadata: { kind: "closer_wa_pending_manual", variant: "inscripcion" },
-      });
-    }
-    let emailSent = false;
-    if (lead?.email) {
-      const emailRes = await sendTrialAttendedFollowupEmail(lead.email, {
-        leadName: firstNameM || lead.name || "",
-        language: "es",
-        ctaUrl: link,
-        packName: opts ? (opts.packLabel || getPack(opts.packId)?.name || opts.packId) : undefined,
-        bonoFin: (() => { const b = bonoAccionRapida(lead.trial_attended_at); return b.vivo ? b.texto : null; })(),
-      });
-      emailSent = emailRes.ok;
-      await sb.from("lead_timeline").insert({
-        lead_id: leadId,
-        type: emailRes.ok ? "system_message_sent" : "send_failed",
-        author: "gelfis",
-        content: emailRes.ok
-          ? `📧 Enlace de inscripción enviado por email a ${lead.email}`
-          : `📧 Falló el email del enlace de inscripción: ${emailRes.error ?? "unknown"}`,
-        metadata: { kind: "post_trial_followup", channel: "email" },
-      });
-    }
-    return { waText, waLink, emailSent };
-  }
 
   // Gelfis 2026-12-03 (caso Mar): el WhatsApp + email con el enlace sale
   // 3 min después (cron post-trial-followups-24h → sendOfferInitialMessages).
@@ -335,6 +276,7 @@ export async function markTrialAttendedAwaitingConversion(
     context: {
       inicial: true,
       packLink: packLinkQ,
+      ...(mode?.closerName !== undefined ? { closerName: mode.closerName } : {}),
       ...(opts ? {
         packId: opts.packId,
         paymentType: opts.paymentType,
@@ -358,6 +300,8 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
   packLink: string; packId?: string; paymentType?: string; objective?: string; packLabel?: string;
   /** Dúo/Trío: texto editado por el profe; solo WhatsApp, sin email ni +24 h. */
   grupoMessage?: string;
+  /** Presente → lo pidió un closer: copy propio, kind propio y sin +24 h. */
+  closerName?: string;
 }): Promise<{ waOk: boolean; emailOk: boolean; reason?: string }> {
   const sb = supabaseAdmin();
   const { data: leadRow } = await sb
@@ -377,7 +321,9 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
     .from("wa_delivery_tracking")
     .select("id")
     .eq("lead_id", leadId)
-    .eq("kind", "trial_inscription_initial")
+    // El closer reenvía a propósito un enlace que el lead quizá ya recibió
+    // del profe: solo se bloquea si ESTE mismo envío de closer ya salió.
+    .eq("kind", ctx.closerName !== undefined ? "trial_inscription_closer" : "trial_inscription_initial")
     .gte("sent_at", new Date(Date.now() - 24 * 3600_000).toISOString())
     .ilike("original_text", `%${packLink}%`)
     .limit(1);
@@ -412,6 +358,8 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
     }
     return { waOk: res.ok, emailOk: false, reason: res.ok ? undefined : res.reason };
   }
+
+  if (ctx.closerName !== undefined) return sendCloserOfferMessages(sb, leadId, lead, ctx);
 
   const opts = ctx.packId ? {
     packId: ctx.packId, paymentType: ctx.paymentType ?? "", objective: ctx.objective ?? "", packLabel: ctx.packLabel,
@@ -555,6 +503,94 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
   }).catch(err => console.warn("[sendOfferInitialMessages] schedule followup error:", err));
 
   return { waOk, emailOk, reason: waReason };
+}
+
+/**
+ * Enlace de inscripción pedido por un closer (Gelfis 2026-12-08). Sale
+ * desde el número oficial de la academia, no desde el móvil del closer:
+ * los leads desconfiaban de un enlace de pago llegado de un número
+ * desconocido. Copy propio porque muchas veces el lead ya recibió el
+ * enlace del profe. Sin +24 h: el seguimiento lo hace el closer.
+ */
+async function sendCloserOfferMessages(
+  sb: ReturnType<typeof supabaseAdmin>,
+  leadId: string,
+  lead: { name: string | null; whatsapp_normalized: string | null; email: string | null; trial_attended_at: string | null },
+  ctx: { packLink: string; packId?: string; paymentType?: string; packLabel?: string; closerName?: string },
+): Promise<{ waOk: boolean; emailOk: boolean; reason?: string }> {
+  const firstName = (lead.name || "").split(/\s+/)[0] || "";
+  const closer = (ctx.closerName ?? "").trim().split(/\s+/)[0] || "";
+  const planName = ctx.packLabel ?? "";
+  const bono = bonoAccionRapida(lead.trial_attended_at);
+  let waOk = false, emailOk = false, waReason: string | undefined;
+
+  if (lead.whatsapp_normalized) {
+    const text = [
+      `Hola ${firstName} 👋`,
+      ``,
+      closer
+        ? `Te escribimos desde el número oficial de Aprender-Aleman.de. ${closer}, tu asesor/a de la academia, nos pidió enviarte tu enlace de inscripción por aquí para que tengas la tranquilidad de que es oficial y seguro.`
+        : `Te escribimos desde el número oficial de Aprender-Aleman.de para enviarte tu enlace de inscripción, para que tengas la tranquilidad de que es oficial y seguro.`,
+      ``,
+      planName ? `Tu plan: *${planName}*` : `Tu enlace de inscripción:`,
+      `👉 ${ctx.packLink}`,
+      ``,
+      `🔒 El pago se hace en Stripe, la plataforma de pagos segura que usamos en la academia, a nombre de Aprender-Aleman.de.`,
+      `Si ya te habíamos enviado otro enlace antes, usa este: es el de tu plan actualizado.`,
+      ...(bono.vivo ? [
+        ``,
+        `🎁 Si te inscribes antes del *${bono.texto}* (hora de Berlín), activas tu *Bono de Acción Rápida*: una clase extra de conversación gratis, todas tus clases grabadas y la Serie de la academia.`,
+      ] : []),
+      ``,
+      closer
+        ? `¿Alguna duda? Responde aquí mismo y ${closer} te ayuda 😊`
+        : `¿Alguna duda? Responde aquí mismo y te ayudamos 😊`,
+      `— Stiv, Aprender-Aleman.de`,
+    ].join("\n");
+    const res = await sendWhatsappText(lead.whatsapp_normalized, text, {
+      kind: "trial_inscription_closer", channel: "setter", leadId,
+    });
+    waOk = res.ok;
+    waReason = res.ok ? undefined : res.reason;
+    await sb.from("lead_timeline").insert({
+      lead_id: leadId,
+      type: res.ok ? "system_message_sent" : "send_failed",
+      author: "gelfis",
+      content: res.ok
+        ? `💬 Enlace de inscripción (pedido por ${closer || "el closer"}) enviado desde el número de la academia a ${lead.whatsapp_normalized}`
+        : `💬 Falló el WhatsApp del enlace pedido por ${closer || "el closer"}: ${res.reason}`,
+      metadata: { kind: "post_trial_followup", channel: "whatsapp", variant: "closer", reason: res.ok ? undefined : res.reason },
+    });
+    if (!res.ok && isCapFailure(res.reason)) {
+      await stashPendingManualWa({
+        sb, leadId, phone: lead.whatsapp_normalized, text,
+        kind: "trial_inscription_closer", reason: res.reason ?? "unknown",
+      }).catch(() => {});
+    }
+  }
+
+  if (lead.email) {
+    const emailRes = await sendTrialAttendedFollowupEmail(lead.email, {
+      leadName: firstName || lead.name || "",
+      language: "es",
+      ctaUrl: ctx.packLink,
+      packName: planName || ctx.packId || undefined,
+      bonoFin: bono.vivo ? bono.texto : null,
+      closerName: closer,
+    });
+    emailOk = emailRes.ok;
+    await sb.from("lead_timeline").insert({
+      lead_id: leadId,
+      type: emailRes.ok ? "system_message_sent" : "send_failed",
+      author: "gelfis",
+      content: emailRes.ok
+        ? `📧 Enlace de inscripción (pedido por ${closer || "el closer"}) enviado por email a ${lead.email}`
+        : `📧 Falló el email del enlace pedido por ${closer || "el closer"}: ${emailRes.error ?? "unknown"}`,
+      metadata: { kind: "post_trial_followup", channel: "email", variant: "closer" },
+    });
+  }
+
+  return { waOk, emailOk, reason: waReason ?? (lead.whatsapp_normalized ? undefined : "no_whatsapp_on_lead") };
 }
 
 

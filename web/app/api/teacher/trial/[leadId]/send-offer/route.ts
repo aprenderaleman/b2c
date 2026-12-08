@@ -121,16 +121,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     });
 
     // WhatsApp al lead — mismo kind whitelisted que la oferta individual.
-    // Closer (Gelfis 2026-12-02): WhatsApp manual — no sale automático.
+    // Closer (Gelfis 2026-12-08): también automático desde el número de la
+    // academia (antes manual desde el móvil del closer — los leads desconfiaban).
     // Gelfis 2026-12-03 (caso Mar): el profe ya no envía al instante. Se
     // programa con unos minutos de espera; si corrige la oferta (o había un
     // "Asistió" pendiente), se reemplaza y el lead recibe solo la última.
     // Solo WhatsApp, como antes: sin email ni recordatorio +24 h.
     let wa: { ok: boolean; reason?: string };
-    if (gCloserId) {
-      await cancelPendingFollowups(leadId, "offer_sent").catch(() => 0);
-      wa = { ok: false, reason: "manual" };
-    } else if (!lead.whatsapp_normalized) {
+    if (!lead.whatsapp_normalized) {
       await cancelPendingFollowups(leadId, "offer_sent").catch(() => 0);
       wa = { ok: false, reason: "no_whatsapp_on_lead" };
     } else {
@@ -186,12 +184,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
       });
     }
 
-    if (gCloserId) {
-      const waLinkG = lead.whatsapp_normalized
-        ? `https://api.whatsapp.com/send?phone=${lead.whatsapp_normalized.replace(/^\+/, "")}&text=${encodeURIComponent(message)}`
-        : null;
-      return NextResponse.json({ ok: true, url, pending_manual: true, wa_text: message, wa_link: waLinkG, email_sent: false });
-    }
     return NextResponse.json({ ok: true, url, waSent: wa.ok, waReason: wa.ok ? null : (wa.reason ?? "error") });
   }
 
@@ -356,15 +348,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     isOneTime,
   };
 
-  // Closer (Gelfis 2026-12-02): WhatsApp manual + email automático.
-  let closerManual: { waText?: string; waLink?: string | null; emailSent?: boolean } | null = null;
+  // Closer (Gelfis 2026-12-08): WhatsApp + email automáticos desde el
+  // número de la academia, con copy propio (ya no se envía a mano).
   if (closerId) {
     const { data: cu } = await sb.from("users").select("full_name").eq("id", closerId).maybeSingle();
-    const r = await markTrialAttendedAwaitingConversion(leadId, attendedOpts, {
-      manualWa: true,
-      closerName: (cu as { full_name: string | null } | null)?.full_name ?? undefined,
+    await markTrialAttendedAwaitingConversion(leadId, attendedOpts, {
+      closerName: (cu as { full_name: string | null } | null)?.full_name ?? "",
     });
-    closerManual = r ?? null;
   } else {
     await markTrialAttendedAwaitingConversion(leadId, attendedOpts);
   }
@@ -387,14 +377,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     });
   }
 
-  if (closerManual) {
-    return NextResponse.json({
-      ok: true, ofertaId, checkoutUrl,
-      pending_manual: true,
-      wa_text: closerManual.waText ?? null,
-      wa_link: closerManual.waLink ?? null,
-      email_sent: !!closerManual.emailSent,
-    });
-  }
   return NextResponse.json({ ok: true, ofertaId, checkoutUrl });
 }
