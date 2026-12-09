@@ -1,4 +1,6 @@
 import type Stripe from "stripe";
+import { isClubOn } from "./club";
+import { planWithClubText } from "./club-rules";
 import { supabaseAdmin } from "./supabase";
 import { stripeUS, findOrCreateCustomer } from "./stripe";
 import { RITMOS, ONE_TIME_PACKS, type RitmoId, type GoalId } from "./trial-packs";
@@ -67,6 +69,11 @@ export async function createEnrollmentCheckoutSession(
     ? Math.round(of.importe_cents / offerMonths)
     : ritmo ? ritmo.pricePerMonth * 100 : null;
 
+  // Club de conversación de los sábados: con el club activo, el plan se
+  // presenta con las clases totales (individuales + grupales). Solo planes
+  // individuales por ritmo (no Dúo/Trío ni Kids).
+  const clubOn = await isClubOn();
+
   try {
     const stripe = stripeUS();
     const enrollmentMeta: Record<string, string> = {
@@ -104,7 +111,8 @@ export async function createEnrollmentCheckoutSession(
             recurring: { interval: "month" },
             product_data: {
               name: productName,
-              description: `${of.clases_por_mes} clases/mes · ${of.clases_totales} clases en total`,
+              description: (clubOn && ritmo && goal && planWithClubText(of.clases_totales, of.clases_por_mes))
+                || `${of.clases_por_mes} clases/mes · ${of.clases_totales} clases en total`,
             },
           },
         }],

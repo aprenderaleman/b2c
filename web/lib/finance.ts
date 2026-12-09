@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "./supabase";
+import { getClubPayCents } from "./club-pay";
 
 // =============================================================================
 // Types
@@ -67,7 +68,7 @@ export async function logClassHoursAndRollup(args: {
   // Fetch class.type so we pick the right rate; also record it into classes.
   const { data: cls } = await sb
     .from("classes")
-    .select("type, is_trial, group_id")
+    .select("type, is_trial, is_club, group_id")
     .eq("id", args.classId)
     .maybeSingle();
   const classType = (cls as { type: "group" | "individual" } | null)?.type ?? "group";
@@ -102,7 +103,14 @@ export async function logClassHoursAndRollup(args: {
     .eq("id", args.teacherId)
     .maybeSingle();
 
-  const rateCents = classType === "individual"
+  // Club de conversación de los sábados: pago fijo por clase, igual para
+  // todos los profes, y siempre 1 unidad (Gelfis 2026-12-09; mismo
+  // criterio que el trigger de la migration 172).
+  const isClub = Boolean((cls as { is_club?: boolean } | null)?.is_club);
+  if (isClub) fixedUnits = 1;
+  const rateCents = isClub
+    ? await getClubPayCents()
+    : classType === "individual"
     ? ((t as { rate_individual_cents: number } | null)?.rate_individual_cents ?? 0)
     : ((t as { rate_group_cents:      number } | null)?.rate_group_cents      ?? 0);
   const currency  = ((t as { currency: string } | null)?.currency ?? "EUR");

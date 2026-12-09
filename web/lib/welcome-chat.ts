@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/lib/supabase";
+import { isClubOn } from "./club";
 import { ensureDirectChat, sendMessage } from "@/lib/chat";
 import { ritmoLabelEs, goalLevelEs } from "@/lib/academy";
 import { ACADEMY_CHAT_EMAIL } from "@/lib/chat-display";
@@ -15,6 +16,8 @@ import { ACADEMY_CHAT_EMAIL } from "@/lib/chat-display";
 type Ctx = {
   name: string; level: string; goal: string; ritmo: string; perMonth: number | null;
   teacher: string | null; bono: boolean; lang: "es" | "de";
+  /** Club de conversación de los sábados activo (system_config.club_sabado). */
+  club?: boolean;
 };
 
 export function renderWelcomeChat(c: Ctx): string {
@@ -27,6 +30,7 @@ export function renderWelcomeChat(c: Ctx): string {
       `Hallo ${first}! Ich bin Stiv, der Assistent von Aprender-Aleman.de. Herzlich willkommen in der Akademie 🎉`,
       `Dein Plan: ${plan}, von ${c.level} bis ${c.goal}.${c.teacher ? ` Dein Lehrer/deine Lehrerin ist ${c.teacher} und schreibt dir hier, um eure Termine festzulegen.` : ` Wir weisen dir gerade deinen Lehrer zu; er/sie meldet sich hier bei dir.`}`,
       c.bono ? `🎁 Da du dich direkt nach deiner Probestunde angemeldet hast, bekommst du zusätzlich eine kostenlose Konversationsstunde. Dein Lehrer plant sie mit dir ein.` : "",
+      c.club ? `🗣️ In deinem Plan ist außerdem unser Konversationsclub enthalten: jeden Samstag um 16:00 Uhr (Berlin) eine Gruppenstunde zum freien Sprechen. Die Teilnahme ist freiwillig; melde dich einfach auf deiner Startseite an.` : "",
       `Über diesen Chat erreichst du das Team der Akademie: bei Fragen zu Zahlungen, Terminen oder deinem Plan schreib mir hier und ich kümmere mich darum. Auf geht's! 💪`,
     ].filter(Boolean).join("\n\n");
   }
@@ -34,6 +38,7 @@ export function renderWelcomeChat(c: Ctx): string {
     `¡Hola ${first}! Soy Stiv, el asistente de Aprender-Aleman.de. Bienvenido/a a la academia 🎉`,
     `Tu plan: ${plan}, de ${c.level} a ${c.goal}.${c.teacher ? ` Tu profesor/a es ${c.teacher}, que te escribirá por aquí para fijar tus horarios.` : ` Te estamos asignando profesor/a; te escribirá por aquí en breve.`}`,
     c.bono ? `🎁 Como te inscribiste justo después de tu clase de prueba, tienes además una clase de conversación gratis. Tu profesor/a la agendará contigo.` : "",
+    c.club ? `🗣️ Tu plan incluye además el Club de conversación: todos los sábados a las 16:00 (hora de Berlín) hay una clase grupal para soltarte a hablar. Es opcional y confirmas tu asistencia desde tu inicio con un botón.` : "",
     `Por este chat hablas con el equipo de la academia: para cualquier duda sobre pagos, horarios o tu plan, escríbeme aquí y me encargo. ¡Vamos a por ese alemán! 💪`,
   ].filter(Boolean).join("\n\n");
 }
@@ -74,6 +79,7 @@ export async function buildWelcomeChatForStudent(studentId: string): Promise<{ t
     ritmo: ritmoLabelEs({ subscription_type: s.subscription_type as never, classes_per_month: s.classes_per_month, monthly_price_cents: s.monthly_price_cents }),
     perMonth: s.subscription_type === "monthly_subscription" ? s.classes_per_month : null,
     teacher, bono: !!s.bono_conversacion_at, lang: u.language_preference ?? "es",
+    club: s.subscription_type === "monthly_subscription" && (await isClubOn()),
   });
   return { text, studentUserId: s.user_id };
 }

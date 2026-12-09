@@ -5,6 +5,7 @@ import { ChangePasswordCard } from "@/components/account/ChangePasswordCard";
 import { PlanSection } from "@/components/student/PlanSection";
 import { OpenSchuleButton } from "@/components/entitlements/OpenSchuleButton";
 import { OpenHansButton } from "@/components/entitlements/OpenHansButton";
+import { getClubUsadas, isClubOn } from "@/lib/club";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Mi perfil · Aprender-Aleman.de" };
@@ -21,6 +22,7 @@ export default async function StudentProfilePage() {
 
   const student = await getStudentByUserId(session.user.id);
   const icalToken = student ? await getUserIcalToken(session.user.id) : null;
+  const club = student && (await isClubOn()) ? { usadas: await getClubUsadas(student.id) } : null;
 
   return (
     <main className="space-y-5">
@@ -31,7 +33,7 @@ export default async function StudentProfilePage() {
         </p>
       </header>
       {student && (
-        <PlanSection student={student} icalUrl={icalToken ? icalUrlFor(icalToken) : null} />
+        <PlanSection student={student} icalUrl={icalToken ? icalUrlFor(icalToken) : null} club={club} />
       )}
       <section className="space-y-3">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Tus herramientas</h2>

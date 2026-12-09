@@ -34,6 +34,8 @@ export async function getClassBalance(studentId: string): Promise<ClassBalance> 
     .from("classes")
     .select("billed_hours")
     .eq("status", "completed")
+    // El Club de los sábados va en saldo aparte (migration 171).
+    .eq("is_club", false)
     .not("billed_hours", "is", null)
     .gt("billed_hours", 0)
     .in("id", (await sb
@@ -62,12 +64,13 @@ export async function getClassBalance(studentId: string): Promise<ClassBalance> 
         .select("id", { count: "exact", head: true })
         .in("id", ids)
         .eq("status", "scheduled")
+        .eq("is_club", false)
         .gte("scheduled_at", new Date().toISOString());
 
   let agendaHasta: string | null = null;
   if (ids.length > 0) {
     const { data: last } = await sb.from("classes").select("scheduled_at").in("id", ids)
-      .eq("status", "scheduled").gte("scheduled_at", new Date().toISOString())
+      .eq("status", "scheduled").eq("is_club", false).gte("scheduled_at", new Date().toISOString())
       .order("scheduled_at", { ascending: false }).limit(1).maybeSingle();
     agendaHasta = (last as { scheduled_at: string } | null)?.scheduled_at ?? null;
   }

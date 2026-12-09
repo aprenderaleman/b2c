@@ -46,6 +46,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { label: "Calendario",       href: "/profesor/calendario",      icon: "calendarDays",   priority: 1.5 },
     { label: "Mis clases",       href: "/profesor/clases",          icon: "calendarDays",   priority: 2 },
     { label: "Clases de prueba", href: "/profesor/clasedeprueba",   icon: "userCheck",      priority: 2.5 },
+    { label: "Club del sábado",  href: "/profesor/club",            icon: "users",          priority: 2.6 },
     // "Mis leads" oculto (Gelfis 2026-10-07, simplificación del panel).
     { label: "Estudiantes",      href: "/profesor/estudiantes",     icon: "graduationCap",  priority: 3 },
     // "Grupos" visible (Simon 2026-10-22: dúos/tríos se agendan desde aquí).
@@ -103,6 +104,7 @@ function adminItems(): NavItem[] {
     { label: "Hoy",                href: "/admin",                icon: "home",          priority: 1 },
     { label: "Clases",             href: "/admin/clases",         icon: "calendarDays",  priority: 2 },
     { label: "Clases de prueba",   href: "/admin/clasedeprueba",  icon: "userCheck",     priority: 2.3 },
+    { label: "Club del sábado",    href: "/admin/club",           icon: "users",         priority: 2.35 },
     { label: "Mi disponibilidad",  href: "/admin/disponibilidad", icon: "clock",         priority: 2.4 },
     { label: "Grabaciones",      href: "/admin/grabaciones",    icon: "video",         priority: 2.5 },
     { label: "Videos",           href: "/admin/videos",         icon: "video",         priority: 2.55 },

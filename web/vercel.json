@@ -187,6 +187,10 @@
       "schedule": "0 8 * * 1"
     },
     {
+      "path": "/api/cron/club-sabado",
+      "schedule": "5 15 * * *"
+    },
+    {
       "path": "/api/cron/garantia-nivel",
       "schedule": "0 5 * * *"
     },

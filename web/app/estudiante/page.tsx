@@ -22,6 +22,8 @@ import { legacyGarantiaStatus } from "@/lib/garantia-rules";
 import { getStudentOnboarding } from "@/lib/onboarding";
 import { FirstStepsCard } from "@/components/onboarding/FirstStepsCard";
 import { OnboardingMount } from "@/components/onboarding/OnboardingMount";
+import { getClubForStudent } from "@/lib/club";
+import { ClubSabadoCard } from "@/components/student/ClubSabadoCard";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +72,11 @@ export default async function StudentHome() {
     student.active ? getPendingReviewForStudent(student.id) : Promise.resolve(null),
   ]);
   const [next, ...rest] = upcoming;
+
+  // Club de conversación de los sábados (null si está apagado o el alumno no está activo).
+  const club = student.active && student.subscription_status === "active"
+    ? await getClubForStudent(student.id).catch(() => null)
+    : null;
 
   // Onboarding (tour + primeros pasos). La lista y el tour automático solo
   // para la sesión real del alumno; con "Ver como" (admin) el tour se puede
@@ -148,6 +155,8 @@ export default async function StudentHome() {
       ) : (
         <EmptyNext />
       )}
+
+      {club && <ClubSabadoCard club={club} />}
 
       {student.document_url && (
         <div className="flex">

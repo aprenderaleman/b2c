@@ -37,12 +37,14 @@ export async function computeStudentAttendance(studentId: string): Promise<{ hel
   const sb = supabaseAdmin();
   const { data: parts } = await sb
     .from("class_participants")
-    .select("attended, class:classes!inner(status, is_trial)")
+    .select("attended, class:classes!inner(status, is_trial, is_club)")
     .eq("student_id", studentId)
     .in("class.status", ["completed", "absent"]);
   const regular = (parts ?? []).filter(p => {
     const cls = Array.isArray(p.class) ? p.class[0] : p.class;
-    return !(cls as { is_trial?: boolean })?.is_trial;
+    // El Club de los sábados es opcional: no cuenta para la garantía (Gelfis 2026-12-09).
+    const c = cls as { is_trial?: boolean; is_club?: boolean } | undefined;
+    return !c?.is_trial && !c?.is_club;
   });
   return { held: regular.length, attended: regular.filter(p => p.attended === true).length };
 }
