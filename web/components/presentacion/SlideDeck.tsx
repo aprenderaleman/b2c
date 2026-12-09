@@ -81,7 +81,8 @@ export function SlideDeck({ deck }: { deck: Deck }) {
             if (e.clientX - r.left > r.width / 2) next(); else prev();
           }}
           style={{ width: W, height: H, transform: `scale(${scale})`, transformOrigin: "center" }}
-          className="relative shrink-0 overflow-hidden rounded-xl bg-[#0F2847] shadow-2xl cursor-pointer"
+          lang="de"
+          className="relative shrink-0 overflow-hidden rounded-xl bg-[#0F2847] shadow-2xl cursor-pointer [hyphens:auto] [overflow-wrap:break-word]"
         >
           <SlideView key={i} slide={slide} step={step} label={deck.label} />
         </div>
@@ -181,7 +182,7 @@ function SlideView({ slide, step, label }: { slide: Slide; step: number; label: 
         <div className="relative h-full px-24 py-14 max-w-[820px]">
           <FitBox center>
             {slide.eyebrow && <div className="deck-in text-[18px] font-semibold uppercase tracking-[0.2em] mb-6" style={{ color: "var(--accent)" }}>{slide.eyebrow}</div>}
-            <h1 className={`deck-in ${isCover ? "text-[68px]" : "text-[64px]"} leading-[1.05] font-extrabold tracking-tight`} style={{ textWrap: "balance" }}>{slide.title}</h1>
+            <h1 className={`deck-in ${slide.title.length > 34 ? "text-[54px]" : isCover ? "text-[68px]" : "text-[64px]"} leading-[1.05] font-extrabold tracking-tight`} style={{ textWrap: "balance" }}>{slide.title}</h1>
             {slide.subtitle && <p className="deck-in mt-5 text-[28px] text-white/75">{slide.subtitle}</p>}
             {!isCover && (
               <div className="mt-8 flex flex-col gap-5">
@@ -212,7 +213,7 @@ function SlideView({ slide, step, label }: { slide: Slide; step: number; label: 
                 {(b.step ?? 0) > 0 && (
                   <div className="mb-2 text-[14px] font-bold uppercase tracking-[0.18em]" style={{ color: "var(--accent)" }}>✓ Lösung — solución</div>
                 )}
-                <BlockView b={b} />
+                <BlockView b={b} narrow={split} />
               </div>
             ))}
           </div>
@@ -230,7 +231,7 @@ function SlideView({ slide, step, label }: { slide: Slide; step: number; label: 
   );
 }
 
-function BlockView({ b }: { b: Block }) {
+function BlockView({ b, narrow = false }: { b: Block; narrow?: boolean }) {
   switch (b.k) {
     case "p":
       return <p className="text-[26px] leading-relaxed text-white/90 max-w-[1050px]">{b.text}</p>;
@@ -304,12 +305,13 @@ function BlockView({ b }: { b: Block }) {
     }
 
     case "cards": {
-      const cols = b.items.length === 2 ? "grid-cols-2" : b.items.length === 3 ? "grid-cols-3" : "grid-cols-2";
+      // Con ilustración al lado hay poco ancho: tarjetas apiladas.
+      const cols = narrow ? "grid-cols-1" : b.items.length === 3 ? "grid-cols-3" : "grid-cols-2";
       return (
         <div className={`grid ${cols} gap-5`}>
           {b.items.map(([t, d], i) => (
-            <div key={i} className="rounded-2xl bg-white/[0.07] border border-white/10 p-6 border-t-4" style={{ borderTopColor: "var(--accent)" }}>
-              <div className="text-[25px] font-bold text-white leading-snug">{t}</div>
+            <div key={i} className="min-w-0 rounded-2xl bg-white/[0.07] border border-white/10 p-6 border-t-4" style={{ borderTopColor: "var(--accent)" }}>
+              <div className="text-[25px] font-bold text-white leading-snug min-w-0">{t}</div>
               <div className="mt-2 text-[20px] text-white/65 leading-snug">{d}</div>
             </div>
           ))}
