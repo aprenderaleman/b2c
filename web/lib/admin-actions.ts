@@ -153,7 +153,7 @@ export async function markTrialAttendedAwaitingConversion(
   /** Closer (Gelfis 2026-12-08): el WhatsApp + email salen automáticos
    *  desde el número de la academia (los leads desconfiaban de un enlace
    *  llegado desde el móvil del closer), con copy propio y sin +24 h. */
-  mode?: { closerName?: string },
+  mode?: { closerName?: string; planLines?: string[] },
 ): Promise<void> {
   const sb = supabaseAdmin();
   const { data: leadRow } = await sb
@@ -276,7 +276,7 @@ export async function markTrialAttendedAwaitingConversion(
     context: {
       inicial: true,
       packLink: packLinkQ,
-      ...(mode?.closerName !== undefined ? { closerName: mode.closerName } : {}),
+      ...(mode?.closerName !== undefined ? { closerName: mode.closerName, planLines: mode.planLines ?? [] } : {}),
       ...(opts ? {
         packId: opts.packId,
         paymentType: opts.paymentType,
@@ -302,6 +302,8 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
   grupoMessage?: string;
   /** Presente → lo pidió un closer: copy propio, kind propio y sin +24 h. */
   closerName?: string;
+  /** Detalle del plan (closer): una línea por dato. */
+  planLines?: string[];
 }): Promise<{ waOk: boolean; emailOk: boolean; reason?: string }> {
   const sb = supabaseAdmin();
   const { data: leadRow } = await sb
@@ -505,6 +507,32 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
   return { waOk, emailOk, reason: waReason };
 }
 
+/** WhatsApp del enlace pedido por un closer — copy de Gelfis 2026-12-09. */
+export function buildCloserOfferWaText(v: {
+  firstName: string; closer: string; planName: string; planLines: string[]; link: string; bonoTexto: string | null;
+}): string {
+  const plan = v.planLines.length ? v.planLines : (v.planName ? [`📚 ${v.planName}`] : []);
+  return [
+    `Hola ${v.firstName} 👋`,
+    `¡Nos alegra mucho acompañarte en tu proceso de aprender alemán!`,
+    ``,
+    `Aquí tienes tu enlace oficial de inscripción, con pago seguro a través de Stripe 🔒`,
+    ...(plan.length ? [``, `*Tu plan*`, ...plan] : []),
+    ``,
+    `Inscríbete aquí:`,
+    `👉 ${v.link}`,
+    ...(v.bonoTexto ? [
+      ``,
+      `🎁 Si te inscribes antes del *${v.bonoTexto}* (hora de Berlín), activas tu *Bono de Acción Rápida*: una clase extra de conversación gratis, todas tus clases grabadas y la Serie de la academia.`,
+    ] : []),
+    ``,
+    v.closer
+      ? `¿Alguna duda? Responde aquí mismo y ${v.closer} te ayuda 😊`
+      : `¿Alguna duda? Responde aquí mismo y te ayudamos 😊`,
+    `— Stiv, Aprender-Aleman.de`,
+  ].join("\n");
+}
+
 /**
  * Enlace de inscripción pedido por un closer (Gelfis 2026-12-08). Sale
  * desde el número oficial de la academia, no desde el móvil del closer:
@@ -516,7 +544,7 @@ async function sendCloserOfferMessages(
   sb: ReturnType<typeof supabaseAdmin>,
   leadId: string,
   lead: { name: string | null; whatsapp_normalized: string | null; email: string | null; trial_attended_at: string | null },
-  ctx: { packLink: string; packId?: string; paymentType?: string; packLabel?: string; closerName?: string },
+  ctx: { packLink: string; packId?: string; paymentType?: string; packLabel?: string; closerName?: string; planLines?: string[] },
 ): Promise<{ waOk: boolean; emailOk: boolean; reason?: string }> {
   const firstName = (lead.name || "").split(/\s+/)[0] || "";
   const closer = (ctx.closerName ?? "").trim().split(/\s+/)[0] || "";
@@ -525,28 +553,7 @@ async function sendCloserOfferMessages(
   let waOk = false, emailOk = false, waReason: string | undefined;
 
   if (lead.whatsapp_normalized) {
-    const text = [
-      `Hola ${firstName} 👋`,
-      ``,
-      closer
-        ? `Te escribimos desde el número oficial de Aprender-Aleman.de. ${closer}, tu asesor/a de la academia, nos pidió enviarte tu enlace de inscripción por aquí para que tengas la tranquilidad de que es oficial y seguro.`
-        : `Te escribimos desde el número oficial de Aprender-Aleman.de para enviarte tu enlace de inscripción, para que tengas la tranquilidad de que es oficial y seguro.`,
-      ``,
-      planName ? `Tu plan: *${planName}*` : `Tu enlace de inscripción:`,
-      `👉 ${ctx.packLink}`,
-      ``,
-      `🔒 El pago se hace en Stripe, la plataforma de pagos segura que usamos en la academia, a nombre de Aprender-Aleman.de.`,
-      `Si ya te habíamos enviado otro enlace antes, usa este: es el de tu plan actualizado.`,
-      ...(bono.vivo ? [
-        ``,
-        `🎁 Si te inscribes antes del *${bono.texto}* (hora de Berlín), activas tu *Bono de Acción Rápida*: una clase extra de conversación gratis, todas tus clases grabadas y la Serie de la academia.`,
-      ] : []),
-      ``,
-      closer
-        ? `¿Alguna duda? Responde aquí mismo y ${closer} te ayuda 😊`
-        : `¿Alguna duda? Responde aquí mismo y te ayudamos 😊`,
-      `— Stiv, Aprender-Aleman.de`,
-    ].join("\n");
+    const text = buildCloserOfferWaText({ firstName, closer, planName, planLines: ctx.planLines ?? [], link: ctx.packLink, bonoTexto: bono.vivo ? bono.texto : null });
     const res = await sendWhatsappText(lead.whatsapp_normalized, text, {
       kind: "trial_inscription_closer", channel: "setter", leadId,
     });
@@ -577,6 +584,7 @@ async function sendCloserOfferMessages(
       packName: planName || ctx.packId || undefined,
       bonoFin: bono.vivo ? bono.texto : null,
       closerName: closer,
+      planLines: ctx.planLines ?? [],
     });
     emailOk = emailRes.ok;
     await sb.from("lead_timeline").insert({

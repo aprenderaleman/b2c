@@ -43,6 +43,23 @@ const GOAL_SHORT_LABELS: Record<GoalId, string> = {
   fluidez_total: "Fluidez Total",
 };
 
+/** Nombre comercial de cada meta (mensaje del closer, Gelfis 2026-12-09). */
+const GOAL_PLAN_NAMES: Record<GoalId, string> = {
+  a1_a2: "Arranque Alemania",
+  b1: "Tu B1 Garantizado",
+  b2: "Nivel Avanzado",
+  c1: "Nivel Profesional",
+  fluidez_total: "Fluidez Total",
+};
+const GOAL_NIVEL_TXT: Record<GoalId, string> = {
+  a1_a2: "meta: nivel A2",
+  b1: "meta: nivel B1",
+  b2: "meta: nivel B2",
+  c1: "meta: nivel C1",
+  fluidez_total: "meta: de A1 a B1",
+};
+const eur = (cents: number) => `${(cents / 100).toLocaleString("es-ES")} €`;
+
 export async function POST(req: Request, { params }: { params: Promise<{ leadId: string }> }) {
   let user;
   try { user = await requireTeacherSession({ allowCloser: true }); }
@@ -202,6 +219,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
   let ritmoLabel: string;
   let fechaLlegada: string;
   let isOneTime = false;
+  // Detalle del plan para el mensaje del closer (una línea por dato).
+  let planLines: string[] = [];
 
   // Use catalog prices when active (v2+), otherwise fall back to constants
   const useCatalog = await isCatalogActive();
@@ -227,6 +246,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     metaLabel = g.label;
     ritmoLabel = r.name;
     fechaLlegada = computeFechaLlegada(g.months);
+    planLines = [
+      `📚 ${GOAL_PLAN_NAMES[goalId as GoalId] ?? g.label} · ${GOAL_NIVEL_TXT[goalId as GoalId] ?? g.label}`,
+      `🗓️ Ritmo ${r.name}: ${r.classesPerMonth} clases al mes`,
+      `💶 ${eur(r.pricePerMonth * 100)}/mes durante ${g.months} meses`,
+      `🇩🇪 Llegas a tu ${GOAL_SHORT_LABELS[goalId as GoalId] ?? g.label} en ${fechaLlegada}`,
+    ];
     packId = ritmoId;
     paymentType = "flexible";
   } else if (category === "one_time") {
@@ -246,6 +271,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     metaLabel = GOAL_SHORT_LABELS[goalId] || p.name;
     ritmoLabel = "";
     fechaLlegada = computeFechaLlegada(refMonths);
+    planLines = [
+      `📚 ${GOAL_PLAN_NAMES[goalId as GoalId] ?? p.name} · ${GOAL_NIVEL_TXT[goalId as GoalId] ?? p.name}`,
+      `💶 Pago único de ${eur(p.priceCents)} · ${classes} clases`,
+      `🇩🇪 Llegas a tu ${GOAL_SHORT_LABELS[goalId as GoalId] ?? p.name} en ${fechaLlegada}`,
+    ];
     isOneTime = true;
     packId = goalId;
     paymentType = "single";
@@ -260,6 +290,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     metaLabel = "Pack Kids";
     ritmoLabel = "";
     fechaLlegada = computeFechaLlegada(6);
+    planLines = [
+      `📚 Pack Kids · alemán para niños`,
+      `💶 ${eur(kids.priceCents)} · ${kids.classes} clases`,
+    ];
     isOneTime = true;
     packId = "kids";
     paymentType = kidsPayment === "flexible" ? "flexible" : "single";
@@ -354,6 +388,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     const { data: cu } = await sb.from("users").select("full_name").eq("id", closerId).maybeSingle();
     await markTrialAttendedAwaitingConversion(leadId, attendedOpts, {
       closerName: (cu as { full_name: string | null } | null)?.full_name ?? "",
+      planLines,
     });
   } else {
     await markTrialAttendedAwaitingConversion(leadId, attendedOpts);
