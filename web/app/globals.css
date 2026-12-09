@@ -339,6 +339,57 @@
    lienzo #E9EDF4. Solo en light (html sin .dark) y solo dentro
    del AppShell (.app-canvas) — landings públicas intactas.
    ───────────────────────────────────────────────────────────── */
-html:not(.dark) .app-canvas .text-slate-500 {
-  color: #55617a;
+/* (sustituido por el bloque MODO MIXTO al final del archivo) */
+
+/* ─────────────────────────────────────────────────────────────
+   MODO MIXTO (Gelfis 2026-12-09): sustituye al modo claro del área
+   logueada. Inspirado en las lecciones de SCHULE: menú azul marino
+   (AppShell envuelve sidebar y barra móvil en `.dark`, ver
+   .mix-nav) + lienzo crema cálido, tarjetas blanco roto, bordes y
+   grises cálidos, títulos con serifa (Fraunces). Solo aplica con
+   html sin .dark y dentro de .app-canvas — landings intactas.
+   ───────────────────────────────────────────────────────────── */
+html:not(.dark) .app-canvas {
+  /* Tokens semánticos (input-text, surface-card, option-card…) */
+  --bg:            250 244 234;  /* #FAF4EA crema */
+  --card:          255 251 244;  /* #FFFBF4 blanco roto */
+  --muted:         243 235 222;  /* #F3EBDE beige */
+  --muted-fg:      107 100  88;  /* #6B6458 gris cálido */
+  --border:        230 218 197;  /* #E6DAC5 borde cálido */
+  --section-muted: 246 239 227;  /* #F6EFE3 */
+}
+
+/* Menú lateral y barra móvil: azul marino de marca (no slate). */
+html:not(.dark) .mix-nav aside,
+html:not(.dark) .mix-nav > nav {
+  background-color: #0F2847;
+  border-color: #1E3A66;
+}
+html:not(.dark) .mix-nav aside .border-slate-800,
+html:not(.dark) .mix-nav aside .border-slate-100 { border-color: #1E3A66; }
+
+/* Contenido: superficies, bordes y textos en tonos cálidos. */
+html:not(.dark) .app-canvas main .bg-white       { background-color: #FFFBF4; }
+html:not(.dark) .app-canvas main .bg-slate-50    { background-color: #F6EFE3; }
+html:not(.dark) .app-canvas main .bg-slate-100   { background-color: #F0E6D6; }
+html:not(.dark) .app-canvas main .hover\:bg-slate-50:hover  { background-color: #F3EBDE; }
+html:not(.dark) .app-canvas main .hover\:bg-slate-100:hover { background-color: #EFE4D2; }
+html:not(.dark) .app-canvas main .border-slate-100 { border-color: #EFE5D3; }
+html:not(.dark) .app-canvas main .border-slate-200 { border-color: #E6DAC5; }
+html:not(.dark) .app-canvas main .border-slate-300 { border-color: #D9C9AE; }
+html:not(.dark) .app-canvas main .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #EFE5D3; }
+html:not(.dark) .app-canvas main .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: #E6DAC5; }
+html:not(.dark) .app-canvas main .text-slate-900 { color: #1B2B45; }  /* tinta azul marino */
+html:not(.dark) .app-canvas main .text-slate-800 { color: #2B3346; }
+html:not(.dark) .app-canvas main .text-slate-700 { color: #464A53; }
+html:not(.dark) .app-canvas main .text-slate-600 { color: #5E584D; }
+html:not(.dark) .app-canvas .text-slate-500      { color: #6B6458; }
+html:not(.dark) .app-canvas main .text-slate-400 { color: #948B7C; }
+
+/* Títulos de página con la serifa de las lecciones. */
+html:not(.dark) .app-canvas main h1 {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #1B2B45;
 }

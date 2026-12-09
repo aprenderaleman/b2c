@@ -46,22 +46,25 @@ export function AppShell({
   const hasChatItem = items.some(it => CHAT_HREFS.has(it.href));
   const chatUnread  = useChatUnread(hasChatItem);
 
-  // Lienzo del modo claro #E9EDF4 (Gelfis 2026-10-31): el blanco casi
-  // puro deslumbraba y las tarjetas blancas no se separaban. Gris
-  // azulado frío alineado con el navy de marca; modo oscuro intacto.
+  // Modo MIXTO (Gelfis 2026-12-09, sustituye al claro): menú azul
+  // marino + lienzo crema, como las lecciones de SCHULE. El envoltorio
+  // `dark contents mix-nav` activa las variantes dark: del menú también
+  // cuando la página está en modo mixto; colores finos en globals.css.
   return (
-    <div className="app-canvas min-h-screen bg-[#E9EDF4] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
-      <SidebarDesktop
-        items={items}
-        role={role}
-        impersonated={impersonated}
-        onOpenImpersonate={() => setPickerOpen(true)}
-        chatUnread={chatUnread}
-      />
+    <div className="app-canvas min-h-screen bg-[#FAF4EA] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
+      <div className="dark contents mix-nav">
+        <SidebarDesktop
+          items={items}
+          role={role}
+          impersonated={impersonated}
+          onOpenImpersonate={() => setPickerOpen(true)}
+          chatUnread={chatUnread}
+        />
+      </div>
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top header — minimal on desktop, compact on mobile */}
-        <header className="sticky top-0 z-30 h-14 border-b border-slate-200 dark:border-slate-800 bg-[#E9EDF4]/90 dark:bg-slate-900/90 backdrop-blur flex items-center px-4 sm:px-6 gap-2">
+        <header className="sticky top-0 z-30 h-14 border-b border-[#E6DAC5] dark:border-slate-800 bg-[#FAF4EA]/90 dark:bg-slate-900/90 backdrop-blur flex items-center px-4 sm:px-6 gap-2">
           <div className="lg:hidden">
             <Logo variant="compact" href={defaultHome(role)} size={32} />
           </div>
@@ -90,12 +93,14 @@ export function AppShell({
         </main>
       </div>
 
-      <BottomNavMobile
-        primary={primary}
-        extras={extras}
-        logoutForm={logoutForm}
-        chatUnread={chatUnread}
-      />
+      <div className="dark contents mix-nav">
+        <BottomNavMobile
+          primary={primary}
+          extras={extras}
+          logoutForm={logoutForm}
+          chatUnread={chatUnread}
+        />
+      </div>
 
       <ImpersonatePicker open={pickerOpen} onClose={() => setPickerOpen(false)} />
     </div>

@@ -9,7 +9,8 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      aria-label={isDark ? "Cambiar a modo mixto" : "Cambiar a modo oscuro"}
+      title={isDark ? "Modo mixto" : "Modo oscuro"}
       className="inline-flex h-10 w-10 items-center justify-center rounded-full
                  border border-slate-200 dark:border-slate-700
                  bg-white dark:bg-slate-800

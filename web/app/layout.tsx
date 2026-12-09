@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Script from "next/script";
-import { Inter } from "next/font/google";
+import { Inter, Fraunces } from "next/font/google";
 import { LangProvider } from "@/lib/lang-context";
 import { ThemeProvider, THEME_INIT_SCRIPT } from "@/lib/theme-context";
 import { PixelTags } from "@/components/PixelTags";
@@ -13,6 +13,14 @@ import "./globals.css";
 const inter = Inter({
   subsets:  ["latin"],
   variable: "--font-inter",
+  display:  "swap",
+});
+
+// Serifa de las lecciones de SCHULE — títulos del panel en modo mixto
+// (Gelfis 2026-12-09). Solo la usan los h1 vía --font-display.
+const fraunces = Fraunces({
+  subsets:  ["latin"],
+  variable: "--font-display",
   display:  "swap",
 });
 
@@ -37,7 +45,7 @@ export const viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={inter.variable} suppressHydrationWarning>
+    <html lang="es" className={`${inter.variable} ${fraunces.variable}`} suppressHydrationWarning>
       <head>
         {/* Avoid flash of light content on dark-preference users. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
