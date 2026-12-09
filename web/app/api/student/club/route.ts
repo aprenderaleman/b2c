@@ -20,6 +20,7 @@ const MENSAJES: Record<string, string> = {
   club_off: "El Club de conversación aún no está disponible.",
   sesion_no_disponible: "Esta clase ya no está disponible.",
   ya_empezo: "La clase ya empezó.",
+  sin_profe: "Este sábado todavía no tiene profe confirmado.",
   alumno_no_activo: "Tu plan no está activo. Escríbenos por Mensajes.",
   clase_solapada: "Ya tienes otra clase con ese profe a la misma hora.",
   fuera_de_plazo: "Ya pasó el plazo para cancelar tu asistencia (viernes a las 18:00).",

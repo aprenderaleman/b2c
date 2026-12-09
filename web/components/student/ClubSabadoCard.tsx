@@ -53,12 +53,13 @@ export function ClubSabadoCard({ club }: { club: ClubStudentView }) {
             Clase grupal para soltarte a hablar con otros estudiantes. {club.durationMinutes} minutos
             {club.teacherName ? `, con ${club.teacherName}` : ""}. Está incluida en tu plan y no descuenta de tus clases individuales.
           </p>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            {club.inscritos === 0
-              ? "Todavía no hay nadie anotado. Sé el primero."
-              : `${club.inscritos} ${club.inscritos === 1 ? "estudiante anotado" : "estudiantes anotados"}`}
-            {club.usadas > 0 && <> · Llevas {club.usadas} {club.usadas === 1 ? "clase" : "clases"} del club</>}
-          </p>
+          {(club.inscritos > 0 || club.usadas > 0) && (
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              {club.inscritos > 0 && `${club.inscritos} ${club.inscritos === 1 ? "estudiante anotado" : "estudiantes anotados"}`}
+              {club.inscritos > 0 && club.usadas > 0 && " · "}
+              {club.usadas > 0 && <>Llevas {club.usadas} {club.usadas === 1 ? "clase" : "clases"} del club</>}
+            </p>
+          )}
         </div>
 
         <div className="shrink-0 flex flex-col items-stretch gap-2 w-full sm:w-auto">

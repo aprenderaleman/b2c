@@ -105,3 +105,6 @@ export function planWithClubText(individuales: number | null | undefined, porMes
 export function canReleaseClub(now: Date, startIso: string): boolean {
   return new Date(startIso).getTime() - now.getTime() > CLUB_RELEASE_LIMIT_H * 3600_000;
 }
+
+/** Alumnos convertidos desde esta fecha compraron el plan con el club dentro ("clases totales"). */
+export const CLUB_PLAN_DESDE = "2026-12-10";

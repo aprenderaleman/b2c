@@ -12,6 +12,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { PendingApprovalCard } from "./PendingApprovalCard";
 import { AgreementActions } from "./AgreementActions";
 import { TeacherMetricsPanel } from "./TeacherMetricsPanel";
+import { getClubLiberaciones } from "@/lib/club";
 import { getTeacherMetrics, parsePeriod, periodSince } from "@/lib/teacher-metrics";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,7 @@ export default async function TeacherDetailPage({
       return null;
     });
 
+  const clubLiberaciones = await getClubLiberaciones(id).catch(() => []);
   const [notes, optOutRow, futureClassesRes, reviewsRes] = await Promise.all([
     listAdminNotes("teacher", id),
     supabaseAdmin()
@@ -203,6 +205,28 @@ export default async function TeacherDetailPage({
             No se pudieron calcular las métricas ahora mismo. Recarga la página.
           </p>
         </Panel>
+      )}
+
+      {clubLiberaciones.length > 0 && (
+        <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+            Club de conversación · sábados que soltó ({clubLiberaciones.length})
+          </h2>
+          <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+            {clubLiberaciones.map(l => (
+              <li key={l.id} className="py-2 text-sm">
+                <p className="font-medium text-slate-900 dark:text-slate-100">
+                  Sábado {new Intl.DateTimeFormat("es", { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric" }).format(new Date(l.scheduledAt))}
+                  <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">
+                    lo soltó el {new Intl.DateTimeFormat("es", { timeZone: "Europe/Berlin", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(l.createdAt))}
+                    {l.inscritos > 0 ? ` · ${l.inscritos} alumnos ya confirmados` : ""}
+                  </span>
+                </p>
+                <p className="mt-0.5 text-slate-600 dark:text-slate-300 whitespace-pre-wrap">{l.motivo}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">

@@ -6,6 +6,7 @@ import { PlanSection } from "@/components/student/PlanSection";
 import { OpenSchuleButton } from "@/components/entitlements/OpenSchuleButton";
 import { OpenHansButton } from "@/components/entitlements/OpenHansButton";
 import { getClubUsadas, isClubOn } from "@/lib/club";
+import { CLUB_PLAN_DESDE } from "@/lib/club-rules";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Mi perfil · Aprender-Aleman.de" };
@@ -22,7 +23,10 @@ export default async function StudentProfilePage() {
 
   const student = await getStudentByUserId(session.user.id);
   const icalToken = student ? await getUserIcalToken(session.user.id) : null;
-  const club = student && (await isClubOn()) ? { usadas: await getClubUsadas(student.id) } : null;
+  // "Clases totales" solo para quien compró su plan ya con el club incluido;
+  // para los alumnos anteriores el club es un plus opcional (Gelfis 2026-12-09).
+  const conClubEnPlan = Boolean(student?.converted_at && student.converted_at >= CLUB_PLAN_DESDE);
+  const club = student && conClubEnPlan && (await isClubOn()) ? { usadas: await getClubUsadas(student.id) } : null;
 
   return (
     <main className="space-y-5">

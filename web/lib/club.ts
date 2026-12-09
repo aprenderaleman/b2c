@@ -119,10 +119,14 @@ export async function getClubUsadas(studentId: string): Promise<number> {
   return (data ?? []).length;
 }
 
-/** Lo que ve el alumno: el próximo sábado abierto. null si el club está apagado o no hay sesión. */
+/**
+ * Lo que ve el alumno: el próximo sábado que YA tiene profe confirmado.
+ * Sin profe no se muestra nada (Gelfis 2026-12-09): nadie debe confirmar
+ * su asistencia a una clase que quizá no se dé.
+ */
 export async function getClubForStudent(studentId: string, now = new Date()): Promise<ClubStudentView | null> {
   if (!(await isClubOn())) return null;
-  const sesion = (await listUpcomingSesiones(now, 3)).find(s => s.status === "abierta");
+  const sesion = (await listUpcomingSesiones(now, CLUB_TEACHER_WEEKS)).find(s => s.status === "abierta" && s.teacher_id);
   if (!sesion) return null;
   const sb = supabaseAdmin();
   const [{ data: mine }, counts, names, usadas] = await Promise.all([
@@ -165,6 +169,7 @@ export async function joinClub(studentId: string, sesionId: string, now = new Da
   if (!(await isClubOn())) return { ok: false, error: "club_off" };
   const sesion = await loadSesion(sesionId);
   if (!sesion || sesion.status !== "abierta") return { ok: false, error: "sesion_no_disponible" };
+  if (!sesion.teacher_id) return { ok: false, error: "sin_profe" };
   if (!canJoinClub(now, sesion.scheduled_at)) return { ok: false, error: "ya_empezo" };
 
   const sb = supabaseAdmin();
@@ -317,15 +322,41 @@ export async function claimClubSesion(args: { sesionId: string; teacherId: strin
   }
   await sb.from("club_sesiones").update({ class_id: c.classId }).eq("id", sesion.id);
   await attachInscritos(sesion.id, c.classId);
+  // Si el sábado se había quedado sin profe con alumnos ya confirmados, les avisamos que vuelve a estar en pie.
+  await notifyInscritos(sesion.id, "Club de conversación: ya hay profe",
+    `El Club del ${fechaEs(sesion.scheduled_at)} ya tiene profe. Tu asistencia sigue confirmada.`);
   return { ok: true, classId: c.classId };
 }
 
-/** PROFE: suelta su sábado (hasta 72 h antes). El turno vuelve a quedar libre para los demás. */
-export async function releaseClubSesion(args: { sesionId: string; teacherId: string }): Promise<ClubActionResult> {
+/** Campana (solo in-app) a los alumnos que confirmaron un sábado. */
+async function notifyInscritos(sesionId: string, title: string, body: string): Promise<number> {
   const sb = supabaseAdmin();
+  const { data } = await sb.from("club_inscripciones").select("student:students!inner(user_id)").eq("sesion_id", sesionId).limit(2000);
+  let n = 0;
+  for (const r of (data ?? []) as Array<{ student: unknown }>) {
+    const st = (Array.isArray(r.student) ? r.student[0] : r.student) as { user_id: string } | undefined;
+    if (!st?.user_id) continue;
+    await createNotification({ user_id: st.user_id, type: "generic", title, body, link: "/estudiante" }).catch(() => null);
+    n++;
+  }
+  return n;
+}
+
+export const CLUB_MOTIVO_MIN = 10;
+
+/**
+ * PROFE: suelta su sábado (hasta 72 h antes) explicando por qué. El motivo
+ * queda en club_liberaciones (se ve en su ficha de admin) y el turno vuelve
+ * a quedar libre para los demás.
+ */
+export async function releaseClubSesion(args: { sesionId: string; teacherId: string; motivo: string }): Promise<ClubActionResult> {
+  const sb = supabaseAdmin();
+  const motivo = args.motivo.trim();
+  if (motivo.length < CLUB_MOTIVO_MIN) return { ok: false, error: "falta_motivo" };
   const sesion = await loadSesion(args.sesionId);
   if (!sesion || sesion.teacher_id !== args.teacherId) return { ok: false, error: "no_es_tuyo" };
   if (!canReleaseClub(new Date(), sesion.scheduled_at)) return { ok: false, error: "fuera_de_plazo" };
+  const inscritos = (await countInscritos([sesion.id])).get(sesion.id) ?? 0;
 
   const { data: freed, error } = await sb.from("club_sesiones").update({ teacher_id: null, class_id: null, aviso_profes_at: null })
     .eq("id", sesion.id).eq("teacher_id", args.teacherId).select("id");
@@ -333,11 +364,19 @@ export async function releaseClubSesion(args: { sesionId: string; teacherId: str
   if ((freed ?? []).length !== 1) return { ok: false, error: "no_es_tuyo" };
   if (sesion.class_id) await removeClubClass(sesion.class_id);
 
+  const { error: logErr } = await sb.from("club_liberaciones").insert({
+    teacher_id: args.teacherId, sesion_id: sesion.id, scheduled_at: sesion.scheduled_at, motivo: motivo.slice(0, 1000), inscritos,
+  });
+  if (logErr) console.error("[club] no se pudo guardar el motivo:", logErr.message);
+  // Los alumnos que ya habían confirmado dejan de ver ese sábado: se les avisa.
+  await notifyInscritos(sesion.id, "Club de conversación: sábado sin profe",
+    `El Club del ${fechaEs(sesion.scheduled_at)} se quedó sin profe por ahora. Si otro profe lo toma, tu asistencia sigue confirmada y te avisamos.`);
+
   const names = await teacherNames([args.teacherId]);
   await createAdminNotification({
     type: "club_turno_liberado", severity: "info",
     title: "Club del sábado: turno liberado",
-    body: `${names.get(args.teacherId) ?? "Un profe"} soltó el Club del ${fechaEs(sesion.scheduled_at)}. El turno quedó libre para los demás profes.`,
+    body: `${names.get(args.teacherId) ?? "Un profe"} soltó el Club del ${fechaEs(sesion.scheduled_at)}${inscritos > 0 ? ` (${inscritos} alumnos confirmados)` : ""}. Motivo: "${motivo.slice(0, 300)}". El turno quedó libre para los demás profes.`,
     action_url: "/admin/club", dedupeHours: false,
   }).catch(() => null);
   return { ok: true };
@@ -475,19 +514,19 @@ export async function runClubCron(opts: { now?: Date; dryRun?: boolean } = {}): 
 
   // Dentro de las 72 h previas (jueves 16:00 → sábado 16:00).
   if (msToStart > 0 && msToStart <= 72 * 3600_000) {
-    if (!next.teacher_id && inscritos > 0) {
+    if (!next.teacher_id) {
       result.alerts.push("sin_profe");
       if (!opts.dryRun) {
         await createAdminNotification({
           type: "club_sin_profe", severity: "warning",
           title: "Club del sábado sin profe",
-          body: `El ${cuando} hay ${inscritos} alumnos apuntados y aún no hay profe asignado. Sin profe no se abre el aula.`,
+          body: `El ${cuando} aún no tiene profe. Sin profe los alumnos no ven ese sábado y no hay clase.`,
           action_url: "/admin/club", dedupeHours: 20,
         }).catch(() => null);
       }
     }
 
-    if (!next.recordatorio_at) {
+    if (next.teacher_id && !next.recordatorio_at) {
       const { data: students } = await sb.from("students")
         .select("id, user_id, acuerdo_cierre, users!inner(active, role)")
         .eq("subscription_status", "active").limit(2000);
@@ -518,4 +557,15 @@ export async function runClubCron(opts: { now?: Date; dryRun?: boolean } = {}): 
     }
   }
   return result;
+}
+
+export type ClubLiberacion = { id: string; scheduledAt: string; motivo: string; inscritos: number; createdAt: string };
+
+/** Sábados del club que el profe soltó, con su motivo (ficha de admin). */
+export async function getClubLiberaciones(teacherId: string, limit = 30): Promise<ClubLiberacion[]> {
+  const { data } = await supabaseAdmin().from("club_liberaciones")
+    .select("id, scheduled_at, motivo, inscritos, created_at")
+    .eq("teacher_id", teacherId).order("created_at", { ascending: false }).limit(limit);
+  return ((data ?? []) as Array<{ id: string; scheduled_at: string; motivo: string; inscritos: number; created_at: string }>)
+    .map(r => ({ id: r.id, scheduledAt: r.scheduled_at, motivo: r.motivo, inscritos: r.inscritos, createdAt: r.created_at }));
 }
