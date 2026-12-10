@@ -16,6 +16,7 @@ import { NotesField, type NotesFieldHandle } from "./NotesField";
 import { PaymentLinkModal } from "./PaymentLinkModal";
 import { ScheduleClassModal } from "./ScheduleClassModal";
 import { PresentationLinks } from "./PresentationLinks";
+import { TRIAL_SCRIPT_DOC_URL } from "@/lib/teacher-onboarding";
 
 export function TrialHubCard({
   row,
@@ -213,6 +214,15 @@ export function TrialHubCard({
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-3.5 py-2 text-xs font-semibold transition-colors"
               >
                 🎥 Aula
+              </a>
+
+              <a
+                href={TRIAL_SCRIPT_DOC_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-3.5 py-2 text-xs font-semibold transition-colors"
+              >
+                📋 Guion
               </a>
 
               {isAdmin && (
