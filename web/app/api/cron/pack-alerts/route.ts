@@ -95,7 +95,7 @@ async function run(req: Request) {
   const sb = supabaseAdmin();
   const details: Array<Record<string, unknown>> = [];
 
-  const SELECT = "id, user_id, goal, clases_totales, classes_remaining, subscription_status, acuerdo_cierre, users!inner(full_name, email, phone, active)";
+  const SELECT = "id, user_id, goal, clases_totales, classes_remaining, subscription_status, acuerdo_cierre, conversion_source, users!inner(full_name, email, phone, active)";
   const berlinDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(d); // YYYY-MM-DD
   const fechaEs = (d: Date) => new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
   const pickUser = (raw: Record<string, unknown>) => {
@@ -142,6 +142,8 @@ async function run(req: Request) {
 
     // Acuerdo especial: sin hitos ni baja por saldo (solo expira por fecha).
     if (raw.acuerdo_cierre) continue;
+    // Alumnos solo del Club (SCHULE plan Habla): 0 clases por diseño.
+    if (raw.conversion_source === "schule_habla") continue;
     const milestone = milestoneFor(remaining);
     if (milestone === null) continue;
 
@@ -261,6 +263,7 @@ async function run(req: Request) {
   const graceCutoff = new Date(Date.now() - GRACE_DAYS * 86_400_000).toISOString();
   for (const raw of (active ?? []) as Array<Record<string, unknown>>) {
     if (raw.acuerdo_cierre) continue;
+    if (raw.conversion_source === "schule_habla") continue; // solo Club: no hay saldo que agotar
     if (Number(raw.classes_remaining ?? 0) > 0) continue;
     const u = pickUser(raw);
     if ((u.active as boolean) === false) continue;

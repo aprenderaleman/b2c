@@ -29,6 +29,14 @@ export async function processStripeEvent(
     account_tag: account,
   });
 
+  // Planes de pago de SCHULE (Gelfis 2026-12-10): viven en la misma cuenta
+  // US pero los procesa el servidor de SCHULE con su propio webhook. Aquí
+  // NO son pagos de la academia: ni alumno, ni pago, ni comisión.
+  if (await isSchuleEvent(event, account)) {
+    console.log(`[stripe-webhook] ignorado (SCHULE): ${event.type} ${event.id}`);
+    return;
+  }
+
   if (event.type === "checkout.session.completed") {
     await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session, account);
   } else if (event.type === "payment_intent.succeeded") {
@@ -41,6 +49,80 @@ export async function processStripeEvent(
   ) {
     await handleSubscriptionChange(event.data.object as Stripe.Subscription);
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Detección de eventos de SCHULE. Sus productos, precios, Payment Links y
+// suscripciones llevan metadata product_family = "schule". Se mira en
+// cada objeto por el que puede entrar un cobro; para cobros de factura
+// que no traen la metadata, se sube hasta la suscripción.
+// ─────────────────────────────────────────────────────────────────────
+type Meta = Record<string, string> | null | undefined;
+const isSchuleMeta = (m: Meta) => m?.product_family === "schule";
+
+async function subscriptionIsSchule(subId: string | null | undefined, account: "us" | "de"): Promise<boolean> {
+  if (!subId) return false;
+  try {
+    const sub = await getStripeClient(account).subscriptions.retrieve(subId);
+    if (isSchuleMeta(sub.metadata)) return true;
+    return sub.items.data.some(it => isSchuleMeta(it.price?.metadata));
+  } catch {
+    return false;
+  }
+}
+
+function invoiceSubscriptionId(inv: Record<string, unknown>): string | null {
+  type SubRef = string | { id: string } | null | undefined;
+  const parent = inv.parent as { subscription_details?: { subscription?: SubRef } | null } | null | undefined;
+  const ref: SubRef = parent?.subscription_details?.subscription ?? (inv.subscription as SubRef);
+  return typeof ref === "string" ? ref : ref?.id ?? null;
+}
+
+async function invoiceIsSchule(inv: Record<string, unknown>, account: "us" | "de"): Promise<boolean> {
+  const parent = inv.parent as { subscription_details?: { metadata?: Meta } | null } | null | undefined;
+  if (isSchuleMeta(parent?.subscription_details?.metadata)) return true;
+  if (isSchuleMeta((inv.subscription_details as { metadata?: Meta } | undefined)?.metadata)) return true;
+  const lines = (inv.lines as { data?: Array<{ metadata?: Meta; price?: { metadata?: Meta } | null }> } | undefined)?.data ?? [];
+  if (lines.some(l => isSchuleMeta(l.metadata) || isSchuleMeta(l.price?.metadata))) return true;
+  return subscriptionIsSchule(invoiceSubscriptionId(inv), account);
+}
+
+async function isSchuleEvent(event: Stripe.Event, account: "us" | "de"): Promise<boolean> {
+  if (account !== "us") return false; // SCHULE solo cobra en la cuenta US
+  const obj = event.data.object as unknown as Record<string, unknown>;
+  if (isSchuleMeta(obj.metadata as Meta)) return true;
+
+  if (event.type === "checkout.session.completed") {
+    const s = obj as unknown as Stripe.Checkout.Session;
+    const subId = typeof s.subscription === "string" ? s.subscription : s.subscription?.id;
+    return subscriptionIsSchule(subId, account);
+  }
+  if (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") {
+    const sub = obj as unknown as Stripe.Subscription;
+    return sub.items?.data?.some(it => isSchuleMeta(it.price?.metadata)) ?? false;
+  }
+  if (event.type === "invoice.paid" || event.type === "invoice.payment_succeeded") {
+    return invoiceIsSchule(obj, account);
+  }
+  if (event.type === "payment_intent.succeeded") {
+    // En la API nueva el PaymentIntent de una factura no trae `invoice`:
+    // se busca la factura por el pago y se comprueba su suscripción.
+    const pi = obj as unknown as Stripe.PaymentIntent;
+    try {
+      const pays = await getStripeClient(account).invoicePayments.list({
+        payment: { type: "payment_intent", payment_intent: pi.id },
+        limit: 1,
+      });
+      const invRef = pays.data[0]?.invoice;
+      const invId = typeof invRef === "string" ? invRef : invRef?.id;
+      if (!invId) return false;
+      const inv = await getStripeClient(account).invoices.retrieve(invId);
+      return invoiceIsSchule(inv as unknown as Record<string, unknown>, account);
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 async function handleCheckoutCompleted(

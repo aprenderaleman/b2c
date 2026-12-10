@@ -1,0 +1,149 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { supabaseAdmin } from "@/lib/supabase";
+import { createStudent } from "@/lib/students";
+import { sendWelcomeStudentEmail } from "@/lib/email/send";
+
+/**
+ * POST /api/internal/club/member — alta/baja automática en el Club de
+ * conversación desde SCHULE (plan Habla). SCHULE lo llama en cada alta y
+ * baja del plan y reintenta cada hora, así que todo es idempotente.
+ *
+ * Auth: X-Internal-Api-Key = env.B2C_INTERNAL_API_KEY (igual que el
+ * resto de /api/internal/*).
+ *
+ * Body: { email, full_name, action: "activate" | "deactivate", source: "schule-habla" }
+ *
+ *   activate   · No existe → se crea alumno activo con 0 clases, marcado
+ *                conversion_source = 'schule_habla' (migración 175), y se
+ *                le envía el correo de bienvenida con acceso. El correo
+ *                solo sale al crear: los reintentos no lo duplican.
+ *              · Existe → se deja activo (cuenta + plan), sin tocar nada más.
+ *   deactivate · Solo desactiva a alumnos con la marca 'schule_habla' y
+ *                sin curso propio (clases_totales = 0). Nunca toca a un
+ *                alumno de la academia.
+ *
+ * Responde siempre 200 { ok: true } cuando la petición es válida (con un
+ * `result` informativo), para que SCHULE no reintente en bucle.
+ */
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const SOURCE_TAG = "schule_habla";
+
+const Body = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  full_name: z.string().trim().max(200).optional().default(""),
+  action: z.enum(["activate", "deactivate"]),
+  source: z.literal("schule-habla"),
+});
+
+type StudentRow = { id: string; conversion_source: string | null; clases_totales: number | null; subscription_status: string };
+type UserRow = { id: string; role: string; active: boolean; students: StudentRow | StudentRow[] | null };
+
+async function findUser(email: string): Promise<{ user: UserRow; student: StudentRow | null } | null> {
+  const { data } = await supabaseAdmin()
+    .from("users")
+    .select("id, role, active, students(id, conversion_source, clases_totales, subscription_status)")
+    .ilike("email", email)
+    .maybeSingle();
+  if (!data) return null;
+  const u = data as UserRow;
+  const st = Array.isArray(u.students) ? u.students[0] ?? null : u.students;
+  return { user: u, student: st };
+}
+
+export async function POST(req: NextRequest) {
+  const expected = process.env.B2C_INTERNAL_API_KEY;
+  if (!expected) return NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
+  if (req.headers.get("x-internal-api-key") !== expected) {
+    return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
+  }
+
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ ok: false, error: "bad_request", issues: parsed.error.issues.map(i => i.path.join(".")) }, { status: 400 });
+  }
+  const { email, full_name, action } = parsed.data;
+  const sb = supabaseAdmin();
+  const existing = await findUser(email);
+
+  // ─────────────────────────── DEACTIVATE ───────────────────────────
+  if (action === "deactivate") {
+    if (!existing?.student) return NextResponse.json({ ok: true, result: "not_found" });
+    const st = existing.student;
+    const creadoPorSchule = st.conversion_source === SOURCE_TAG;
+    const tieneCursoPropio = (st.clases_totales ?? 0) > 0;
+    if (!creadoPorSchule || tieneCursoPropio) {
+      return NextResponse.json({ ok: true, result: "kept_academy_student" });
+    }
+    if (!existing.user.active && st.subscription_status !== "active") {
+      return NextResponse.json({ ok: true, result: "already_inactive" });
+    }
+    await sb.from("students").update({ subscription_status: "cancelled" }).eq("id", st.id);
+    await sb.from("users").update({ active: false }).eq("id", existing.user.id);
+    return NextResponse.json({ ok: true, result: "deactivated" });
+  }
+
+  // ──────────────────────────── ACTIVATE ────────────────────────────
+  if (existing) {
+    if (existing.user.role !== "student" || !existing.student) {
+      // Email de un profe/admin u otro rol: no se toca.
+      return NextResponse.json({ ok: true, result: "not_a_student" });
+    }
+    const st = existing.student;
+    if (existing.user.active && st.subscription_status === "active") {
+      return NextResponse.json({ ok: true, result: "already_active" });
+    }
+    if (!existing.user.active) await sb.from("users").update({ active: true }).eq("id", existing.user.id);
+    if (st.subscription_status !== "active") {
+      await sb.from("students").update({ subscription_status: "active" }).eq("id", st.id);
+    }
+    return NextResponse.json({ ok: true, result: "reactivated" });
+  }
+
+  // No existe → crear alumno del Club (0 clases) + correo de bienvenida.
+  const fullName = full_name || email.split("@")[0];
+  let created;
+  try {
+    created = await createStudent({
+      email,
+      fullName,
+      phone: null,
+      language: "es",
+      leadId: null,
+      currentLevel: "A1",
+      goal: null,
+      subscriptionType: "monthly_subscription",
+      clasesTotales: 0,
+      clasesDesbloqueadas: 0,
+      classesPerMonth: null,
+      monthlyPriceCents: null,
+      currency: "EUR",
+    });
+  } catch (e) {
+    // Carrera entre dos llamadas simultáneas: la otra ya lo creó.
+    const again = await findUser(email);
+    if (again) return NextResponse.json({ ok: true, result: "already_created" });
+    console.error("[internal/club/member] create failed:", e instanceof Error ? e.message : e);
+    return NextResponse.json({ ok: false, error: "create_failed" }, { status: 500 });
+  }
+
+  await sb.from("students").update({ conversion_source: SOURCE_TAG }).eq("id", created.studentId);
+
+  const mail = await sendWelcomeStudentEmail(email, {
+    name: fullName.split(/\s+/)[0] || fullName,
+    email,
+    tempPassword: created.tempPassword,
+    platformUrl: process.env.PLATFORM_URL ?? "https://b2c.aprender-aleman.de",
+    hansUrl: process.env.HANS_URL ?? "https://hans.aprender-aleman.de",
+    schuleUrl: process.env.SCHULE_URL ?? "https://schule.aprender-aleman.de",
+    subscriptionLabel: "Plan Habla de SCHULE",
+    subscriptionDetails: "Incluye el Club de conversación de los sábados",
+    language: "es",
+  });
+  if (!mail.ok) console.error("[internal/club/member] welcome email failed:", mail.error);
+
+  return NextResponse.json({ ok: true, result: "created", email_sent: mail.ok });
+}
