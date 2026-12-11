@@ -23,6 +23,7 @@ import { resolveProfe } from "@/lib/profes";
 import { findTeacherConflicts, earlierConflicts } from "@/lib/teacher-conflicts";
 import { NIVEL_ESCOLAR, TIEMPO_ALEMANIA, OBJETIVO_MENOR, nombreMenorParaProfe, resumenMenor, type MenorDatos } from "@/lib/menor";
 import { closeRescueChainsForRebook } from "@/lib/rescue-chains";
+import { cancelPendingFollowups } from "@/lib/post-trial-followups";
 
 /** Random URL-safe 8-char code, used as the magic-link short ID.
  *  Bug Gelfis 2026-10-29: randomBytes(6)→base64url produce 8 chars, pero
@@ -868,6 +869,10 @@ export async function POST(req: Request) {
       content: `📬 Notificaciones (email + WA) programadas para ${new Date(notifyAfterAt).toISOString()} (delay 5min tras book — flujo depósito Stripe).`,
       metadata: { kind: "trial_notify_scheduled", class_id: classId, notify_after_at: notifyAfterAt },
     });
+
+    // Caso Jose 2026-12-11: si venía de "No asistió" / reagenda y ya
+    // reservó, el +24 h "¿Seguimos con la clase de prueba?" sobra.
+    await cancelPendingFollowups(leadId, "trial_rebooked", ["no_asistio", "reagendar"]).catch(() => 0);
 
     // ── SA Calendar mirror — solo para trials asignados a Gelfis ──
     if (isAdminTeacher) {

@@ -32,9 +32,11 @@ function computeDueAt(ref: Date = new Date()): string {
 export async function cancelPendingFollowups(
   leadId: string,
   reason: string,
+  /** Solo estos tipos (por defecto, todos). */
+  kinds?: FollowupKind[],
 ): Promise<number> {
   const sb = supabaseAdmin();
-  const { data, error } = await sb
+  let q = sb
     .from("post_trial_followups")
     .update({
       cancelled_at: new Date().toISOString(),
@@ -43,8 +45,9 @@ export async function cancelPendingFollowups(
     })
     .eq("lead_id", leadId)
     .is("cancelled_at", null)
-    .is("sent_at", null)
-    .select("id");
+    .is("sent_at", null);
+  if (kinds?.length) q = q.in("kind", kinds);
+  const { data, error } = await q.select("id");
   if (error) {
     console.warn("[post-trial-followups] cancel error:", error.message);
     return 0;

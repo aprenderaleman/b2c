@@ -132,6 +132,24 @@ async function run(req: Request) {
       await markCancelled(r.id, "lead_replied");
       cancelled++; continue;
     }
+    // Caso Jose 2026-12-11: no asistió, reservó otra clase con el enlace
+    // del Msg 1 y aun así le llegó el +24 h "¿Seguimos con la clase de
+    // prueba?". Si ya tiene un trial futuro agendado, no se envía.
+    if (r.kind === "no_asistio" || r.kind === "reagendar") {
+      const { data: futureTrial } = await sb
+        .from("classes")
+        .select("id")
+        .eq("lead_id", r.lead_id)
+        .eq("is_trial", true)
+        .eq("status", "scheduled")
+        .is("deleted_at", null)
+        .gt("scheduled_at", new Date().toISOString())
+        .limit(1);
+      if ((futureTrial?.length ?? 0) > 0) {
+        await markCancelled(r.id, "trial_rebooked");
+        cancelled++; continue;
+      }
+    }
     // Msg 1 de "Asistió" (15 min tras marcar; Gelfis 2026-12-03). WhatsApp +
     // email, una sola vez: se marca sent ANTES de enviar (sin reintentos; si
     // el WA choca con topes va al panel manual) y deja programado el +24 h.
