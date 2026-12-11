@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 
 /**
  * Widget de referidos del portal del estudiante:
- *   - Botón fijo en el header: "🎁 Regala una clase — gana 3"
+ *   - Botón fijo en el header: "🎁 Invita a un amigo — gana 3"
  *   - Modal con link, [Copiar], [Compartir por WhatsApp] y contadores
  *   - Popup automático de "momentos de victoria" (máx 1/mes, lo
  *     decide el servidor vía /api/me/referral → victory)
@@ -154,11 +154,11 @@ export function ReferralWidget() {
         onClick={() => setOpen(true)}
         className="h-9 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-3 sm:px-3.5 text-xs font-bold text-white shadow-sm hover:shadow-md hover:brightness-105 transition whitespace-nowrap"
       >
-        🎁 <span className="hidden sm:inline">Regala una clase — gana 3</span><span className="sm:hidden">Gana 3 clases</span>
+        🎁 <span className="hidden sm:inline">Invita a un amigo — gana 3</span><span className="sm:hidden">Gana 3 clases</span>
       </button>
 
       {open && modal(
-        "Regala una clase — gana 3",
+        "Invita a un amigo — gana 3",
         <>Invita a un amigo: él recibe una clase de regalo al inscribirse
         y tú ganas <strong>3 clases 1 a 1 gratis</strong>.</>,
         () => setOpen(false),
