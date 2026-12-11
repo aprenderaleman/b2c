@@ -1,7 +1,7 @@
 import { supabaseAdmin } from "./supabase";
 import { ensureDirectChat, sendMessage } from "./chat";
 import { ACADEMY_CHAT_EMAIL } from "./chat-display";
-import { goalLevelEs, ritmoLabelEs } from "./academy";
+import { planRoute, leadLevelOf, ritmoLabelEs } from "./academy";
 import { reassignTeacher } from "./teacher-reassignment";
 import {
   fixWelcomeTeacherName, isAssignmentNoticeToStudent, renderAssignmentNotices,
@@ -51,11 +51,11 @@ async function academyUserId(): Promise<string | null> {
 
 async function loadStudent(studentId: string) {
   const { data } = await supabaseAdmin().from("students")
-    .select("id, user_id, current_level, goal, subscription_type, classes_per_month, monthly_price_cents, trial_teacher_id, users!inner(full_name, email, phone, last_login_at, language_preference, active)")
+    .select("id, user_id, current_level, goal, lead:leads!students_lead_id_fkey(german_level), subscription_type, classes_per_month, monthly_price_cents, trial_teacher_id, users!inner(full_name, email, phone, last_login_at, language_preference, active)")
     .eq("id", studentId).maybeSingle();
   if (!data) return null;
   const s = data as {
-    id: string; user_id: string; current_level: string | null; goal: string | null; subscription_type: string;
+    id: string; user_id: string; current_level: string | null; goal: string | null; lead: unknown; subscription_type: string;
     classes_per_month: number | null; monthly_price_cents: number | null; trial_teacher_id: string | null; users: unknown;
   };
   const u = firstOf(s.users as { full_name: string | null; email: string; phone: string | null; last_login_at: string | null; language_preference: "es" | "de" | null; active: boolean }
@@ -144,15 +144,16 @@ async function buildPlan(args: { studentId: string; newTeacherId: string; note?:
   let trialT: (TeacherRef & { email: string }) | null = s.trial_teacher_id ? await loadTeacher(s.trial_teacher_id) : null;
   if (trialT && (trialT.teacherId === newT.teacherId || trialT.teacherId === oldT?.teacherId || trialT.userId === academyId)) trialT = null;
 
-  const goal = goalLevelEs(s.goal);
-  const goalLabel = /^(A2|B1|B2|C1)$/.test(goal) ? goal : null;   // metas sin nivel claro no se inventan
+  // Ruta del plan "A0 → A1" (Gelfis 2026-12-11); metas sin nivel claro no se inventan.
+  const route = planRoute({ current_level: s.current_level, goal: s.goal, lead_level: leadLevelOf(s.lead) });
+  const goalLabel = /^(A1|A2|B1|B2|C1)/.test(route.to) ? route.to : null;
   const ritmo = ritmoLabelEs({ subscription_type: s.subscription_type as never, classes_per_month: s.classes_per_month, monthly_price_cents: s.monthly_price_cents });
   const planLabel = s.subscription_type === "monthly_subscription" && s.classes_per_month
     ? `${ritmo} (${s.classes_per_month} clases al mes)` : ritmo;
 
   const notices = renderAssignmentNotices({
     student: {
-      fullName: s.u.full_name ?? s.u.email, level: s.current_level, goalLabel, planLabel,
+      fullName: s.u.full_name ?? s.u.email, level: route.from, goalLabel, planLabel,
       neverLoggedIn: !s.u.last_login_at, phone: s.u.phone, lang: s.u.language_preference ?? "es",
     },
     newTeacher: { fullName: newT.fullName },

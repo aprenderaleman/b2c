@@ -30,6 +30,8 @@ export type StudentRow = {
 
   converted_at:          string;
   lead_id:               string | null;
+  /** Nivel declarado por el lead al llegar (A0 = desde cero); null si no hay lead. */
+  lead_level:            string | null;
   notes:                 string | null;
   document_url:          string | null;
 
@@ -133,7 +135,7 @@ export async function getStudentByUserId(userId: string): Promise<StudentRow | n
   const { data, error } = await sb
     .from("students")
     .select(`
-      id, user_id, lead_id, current_level, goal,
+      id, user_id, lead_id, current_level, goal, lead:leads!students_lead_id_fkey(german_level),
       subscription_type, subscription_status, classes_remaining, clases_totales, classes_purchased,
       classes_per_month, monthly_price_cents, currency,
       schule_access, hans_access, notes, converted_at, document_url,
@@ -172,6 +174,7 @@ export async function getStudentByUserId(userId: string): Promise<StudentRow | n
     hans_access:          Boolean(data.hans_access),
     converted_at:         data.converted_at as string,
     lead_id:              (data.lead_id as string | null) ?? null,
+    lead_level:           leadLevelOf(data.lead),
     notes:                (data.notes as string | null) ?? null,
     document_url:         (data.document_url as string | null) ?? null,
     attendance_rate:      (data.attendance_rate as number | null) ?? null,
@@ -209,7 +212,7 @@ export async function getStudents(
     .from("students")
     .select(
       `
-        id, user_id, lead_id, current_level, goal,
+        id, user_id, lead_id, current_level, goal, lead:leads!students_lead_id_fkey(german_level),
         subscription_type, subscription_status, classes_remaining, clases_totales, classes_purchased,
         classes_per_month, monthly_price_cents, currency,
         schule_access, hans_access, notes, converted_at, document_url,
@@ -275,6 +278,7 @@ export async function getStudents(
       hans_access:          Boolean(r.hans_access),
       converted_at:         r.converted_at as string,
       lead_id:              (r.lead_id as string | null) ?? null,
+      lead_level:           leadLevelOf(r.lead),
       notes:                (r.notes as string | null) ?? null,
       document_url:         (r.document_url as string | null) ?? null,
       attendance_rate:      (r.attendance_rate as number | null) ?? null,
@@ -299,7 +303,7 @@ export async function getStudentById(id: string): Promise<StudentRow | null> {
   const { data, error } = await sb
     .from("students")
     .select(`
-      id, user_id, lead_id, current_level, goal,
+      id, user_id, lead_id, current_level, goal, lead:leads!students_lead_id_fkey(german_level),
       subscription_type, subscription_status, classes_remaining, clases_totales, classes_purchased,
       classes_per_month, monthly_price_cents, currency,
       schule_access, hans_access, notes, converted_at, document_url,
@@ -338,6 +342,7 @@ export async function getStudentById(id: string): Promise<StudentRow | null> {
     hans_access:          Boolean(data.hans_access),
     converted_at:         data.converted_at as string,
     lead_id:              (data.lead_id as string | null) ?? null,
+    lead_level:           leadLevelOf(data.lead),
     notes:                (data.notes as string | null) ?? null,
     document_url:         (data.document_url as string | null) ?? null,
     attendance_rate:      (data.attendance_rate as number | null) ?? null,
@@ -634,4 +639,43 @@ export function subscriptionStatusEs(status: string): string {
     expired:   "Expirada",
   };
   return m[status] ?? status;
+}
+
+// ── Ruta del plan: nivel de entrada → nivel de salida (Gelfis 2026-12-11) ──
+// A petición de Jonathan: la ficha debe mostrar con qué nivel empieza el
+// alumno y con cuál termina. "A0" = empieza desde cero. El campo
+// `current_level` sigue siendo el NIVEL DEL CURSO (A1 para quien parte de
+// cero), por eso la entrada sale del nivel que declaró el lead.
+//   a1_a2         (32 clases = 1 curso) → A0 → A1  ·  A1 → A2 si ya sabía A1
+//   fluidez_total (3 cursos A1+A2+B1)   → A0 → B1 (Fluidez Total)
+//   b1 / b2 / c1                         → current_level → meta (sin cambio)
+
+/** Extrae `german_level` del embed `lead:leads(...)` (objeto o array). */
+export function leadLevelOf(raw: unknown): string | null {
+  const l = Array.isArray(raw) ? raw[0] : raw;
+  const v = (l as { german_level?: string | null } | null | undefined)?.german_level;
+  return v ? String(v) : null;
+}
+
+/** ¿El lead declaró saber ya al menos A1? (A0, "unsure", vacío → no). */
+function knowsA1(leadLevel: string | null | undefined): boolean {
+  const v = (leadLevel ?? "").trim().toUpperCase();
+  return /^(A1|A2|B1|B2|C1|C2)/.test(v);
+}
+
+export type PlanRoute = { from: string; to: string };
+
+export function planRoute(s: { current_level: string | null; goal: string | null; lead_level?: string | null }): PlanRoute {
+  const goal = (s.goal ?? "").trim().toLowerCase();
+  if (goal === "fluidez_total") return { from: "A0", to: "B1 (Fluidez Total)" };
+  if (goal === "a1_a2") {
+    return knowsA1(s.lead_level) ? { from: "A1", to: "A2" } : { from: "A0", to: "A1" };
+  }
+  return { from: s.current_level ?? "—", to: goalLevelEs(s.goal) };
+}
+
+/** "A0 → A1" */
+export function planRouteEs(s: Parameters<typeof planRoute>[0]): string {
+  const r = planRoute(s);
+  return `${r.from} → ${r.to}`;
 }

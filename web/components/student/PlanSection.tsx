@@ -1,5 +1,5 @@
 import { CalendarSyncButton } from "@/components/calendar/CalendarSyncButton";
-import { goalLevelEs, ritmoLabelEs, type getStudentByUserId } from "@/lib/academy";
+import { planRoute, ritmoLabelEs, type getStudentByUserId } from "@/lib/academy";
 import { clubClassesForMonths, planMonths } from "@/lib/club-rules";
 
 /**
@@ -36,9 +36,9 @@ export function PlanSection({ student, icalUrl, club }: {
             Tu plan
           </h2>
           <p className="mt-3 text-sm text-slate-700 dark:text-slate-200">
-            <strong>{student.current_level}</strong>
+            <strong>{planRoute(student).from}</strong>
             <span className="text-slate-400 mx-1.5">→</span>
-            Meta <strong>{goalLevelEs(student.goal)}</strong>
+            Meta <strong>{planRoute(student).to}</strong>
             <span className="text-slate-400 mx-1.5">·</span>
             Ritmo <strong>{ritmoLabelEs(student)}</strong>
             {isSubscription && student.classes_per_month && (
@@ -84,7 +84,7 @@ export function PlanSection({ student, icalUrl, club }: {
           )}
           <div className="mt-3">
             <div className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1">
-              <span>Progreso hacia {goalLevelEs(student.goal)}</span>
+              <span>Progreso hacia {planRoute(student).to}</span>
               <span className="tabular-nums">{pct}%</span>
             </div>
             <div className="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireRoleWithImpersonation } from "@/lib/rbac";
-import { getTeacherByUserId, goalLevelEs, ritmoLabelEs } from "@/lib/academy";
+import { getTeacherByUserId, planRoute, leadLevelOf, ritmoLabelEs } from "@/lib/academy";
 import { supabaseAdmin } from "@/lib/supabase";
 import { ViewAsStudentButton } from "@/components/teacher/ViewAsStudentButton";
 import { getClassBalance } from "@/lib/class-balance";
@@ -11,6 +11,7 @@ export const metadata = { title: "Mis estudiantes · Profesor" };
 type StudentCore = {
   current_level: string;
   goal: string | null;
+  lead: unknown;
   subscription_type: string;
   subscription_status: string;
   classes_per_month: number | null;
@@ -24,7 +25,7 @@ type StudentCore = {
 
 type Item = {
   id: string; name: string | null; email: string;
-  level: string; goal: string | null;
+  level: string; goal: string | null; leadLevel: string | null;
   subscription_type: string; subscription_status: string;
   classes_per_month: number | null; monthly_price_cents: number | null;
   total: number | null; remaining: number | null;
@@ -55,7 +56,7 @@ export default async function TeacherStudentsPage() {
     .select(`
       student_id,
       students!inner(
-        current_level, goal, subscription_type, subscription_status,
+        current_level, goal, lead:leads!students_lead_id_fkey(german_level), subscription_type, subscription_status,
         classes_per_month, monthly_price_cents, classes_remaining, clases_totales, classes_adjustment, oferta_id,
         users!inner(full_name, email, active)
       ),
@@ -80,6 +81,7 @@ export default async function TeacherStudentsPage() {
       email: u?.email ?? "",
       level: s.current_level,
       goal: s.goal,
+      leadLevel: leadLevelOf(s.lead),
       subscription_type: s.subscription_type,
       subscription_status: s.subscription_status,
       classes_per_month: s.classes_per_month,
@@ -149,9 +151,9 @@ export default async function TeacherStudentsPage() {
                       </Link>
                     </Td>
                     <Td>
-                      <span className="font-medium">{s.level}</span>
+                      <span className="font-medium">{planRoute({ current_level: s.level, goal: s.goal, lead_level: s.leadLevel }).from}</span>
                       <span className="text-slate-400 mx-1">→</span>
-                      <span className="font-medium">{goalLevelEs(s.goal)}</span>
+                      <span className="font-medium">{planRoute({ current_level: s.level, goal: s.goal, lead_level: s.leadLevel }).to}</span>
                     </Td>
                     <Td>{ritmoLabelEs(s)}</Td>
                     <Td>

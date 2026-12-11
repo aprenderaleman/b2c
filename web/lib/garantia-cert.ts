@@ -24,15 +24,26 @@ const MONTH_NAMES = [
   "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
 ];
 
-// Meta = nivel al que llega el alumno (regla Gelfis 2026-09-21).
+// Meta = nivel con el que TERMINA el alumno (Gelfis 2026-12-11, caso
+// Jonathan/Sonia): a1_a2 son las 32 clases de UN curso → A1 si parte de
+// cero (A0), A2 si ya sabía A1. Fluidez Total = A0 → B1.
 const GOAL_LABELS: Record<string, string> = {
-  a1_a2:         "A2",
   b1:            "B1",
   b2:            "B2",
   c1:            "C1",
-  fluidez_total: "Fluidez Total (A1→B1)",
+  fluidez_total: "Fluidez Total (A0→B1)",
   kids:          "Pack Kids",
 };
+
+/** ¿El lead declaró saber ya al menos A1? (A0, "unsure", vacío → no). */
+function knowsA1(nivelInicial: string | null | undefined): boolean {
+  return /^(A1|A2|B1|B2|C1|C2)/.test((nivelInicial ?? "").trim().toUpperCase());
+}
+
+function metaLabelFor(metaKey: string, rawMeta: string | null, nivelInicial: string | null | undefined): string {
+  if (metaKey === "a1_a2") return knowsA1(nivelInicial) ? "A2" : "A1";
+  return GOAL_LABELS[metaKey] ?? (rawMeta?.trim() || "tu nivel objetivo");
+}
 
 const RITMO_LABELS: Record<string, string> = {
   viajero:     "Viajero",
@@ -63,6 +74,9 @@ export type GarantiaSource = {
   tipoPago:        string | null;
   clasesTotales:   number | null;
   fechaConversion: Date;
+  /** Nivel con el que llegó el alumno (leads.german_level). Si se omite,
+   *  issueGarantiaCertificate lo busca por el lead del estudiante. */
+  nivelInicial?:   string | null;
 };
 
 export function resolveGarantiaVars(
@@ -70,7 +84,7 @@ export function resolveGarantiaVars(
   src: GarantiaSource,
 ): Omit<GarantiaPdfVars, "idUnico"> {
   const metaKey = (src.meta ?? "").toLowerCase().trim();
-  const metaLabel = GOAL_LABELS[metaKey] ?? (src.meta?.trim() || "tu nivel objetivo");
+  const metaLabel = metaLabelFor(metaKey, src.meta, src.nivelInicial);
 
   const isSubscription = src.tipoPago === "suscripcion" || (src.tipoPago == null && !!src.ritmo);
   const ritmoLabel = isSubscription && src.ritmo
@@ -159,7 +173,15 @@ export async function issueGarantiaCertificate(opts: {
     };
   }
 
-  const resolved = resolveGarantiaVars(opts.nombreCompleto, opts.source);
+  let source = opts.source;
+  if (source.nivelInicial === undefined) {
+    const { data: st } = await sb.from("students")
+      .select("lead:leads!students_lead_id_fkey(german_level)").eq("id", opts.studentId).maybeSingle();
+    const l = (st as { lead?: unknown } | null)?.lead;
+    const lv = (Array.isArray(l) ? l[0] : l) as { german_level?: string | null } | null | undefined;
+    source = { ...source, nivelInicial: lv?.german_level ?? null };
+  }
+  const resolved = resolveGarantiaVars(opts.nombreCompleto, source);
 
   // Nº secuencial GN-YYYY-NNNNN vía RPC (migración 107).
   const { data: numData, error: numErr } = await sb.rpc("next_garantia_number");

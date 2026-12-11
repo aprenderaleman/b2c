@@ -1,7 +1,7 @@
 import { supabaseAdmin } from "@/lib/supabase";
 import { isClubOn } from "./club";
 import { ensureDirectChat, sendMessage } from "@/lib/chat";
-import { ritmoLabelEs, goalLevelEs } from "@/lib/academy";
+import { ritmoLabelEs, planRoute, leadLevelOf } from "@/lib/academy";
 import { ACADEMY_CHAT_EMAIL } from "@/lib/chat-display";
 
 /**
@@ -46,11 +46,11 @@ export function renderWelcomeChat(c: Ctx): string {
 export async function buildWelcomeChatForStudent(studentId: string): Promise<{ text: string; studentUserId: string } | null> {
   const sb = supabaseAdmin();
   const { data } = await sb.from("students")
-    .select("id, user_id, current_level, goal, subscription_type, classes_per_month, monthly_price_cents, bono_conversacion_at, trial_teacher_id, users!inner(full_name, email, language_preference)")
+    .select("id, user_id, current_level, goal, lead:leads!students_lead_id_fkey(german_level), subscription_type, classes_per_month, monthly_price_cents, bono_conversacion_at, trial_teacher_id, users!inner(full_name, email, language_preference)")
     .eq("id", studentId).maybeSingle();
   if (!data) return null;
   const s = data as {
-    user_id: string; current_level: string; goal: string | null; subscription_type: string; classes_per_month: number | null;
+    user_id: string; current_level: string; goal: string | null; lead: unknown; subscription_type: string; classes_per_month: number | null;
     monthly_price_cents: number | null; bono_conversacion_at: string | null; trial_teacher_id: string | null; users: unknown;
   };
   const u = (Array.isArray(s.users) ? s.users[0] : s.users) as { full_name: string | null; email: string; language_preference: "es" | "de" | null };
@@ -75,7 +75,8 @@ export async function buildWelcomeChatForStudent(studentId: string): Promise<{ t
   }
 
   const text = renderWelcomeChat({
-    name: u.full_name ?? u.email, level: s.current_level, goal: goalLevelEs(s.goal),
+    name: u.full_name ?? u.email,
+    ...(() => { const r = planRoute({ current_level: s.current_level, goal: s.goal, lead_level: leadLevelOf(s.lead) }); return { level: r.from, goal: r.to }; })(),
     ritmo: ritmoLabelEs({ subscription_type: s.subscription_type as never, classes_per_month: s.classes_per_month, monthly_price_cents: s.monthly_price_cents }),
     perMonth: s.subscription_type === "monthly_subscription" ? s.classes_per_month : null,
     teacher, bono: !!s.bono_conversacion_at, lang: u.language_preference ?? "es",

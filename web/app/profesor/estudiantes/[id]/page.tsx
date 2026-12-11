@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireRoleWithImpersonation } from "@/lib/rbac";
-import { getStudentById, getTeacherByUserId } from "@/lib/academy";
+import { getStudentById, getTeacherByUserId, planRouteEs } from "@/lib/academy";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getStudentProgress, listNotesForStudent } from "@/lib/teacher-notes";
 import { NotesTimeline } from "@/components/teacher/NotesTimeline";
@@ -138,8 +138,7 @@ export default async function TeacherStudentDetail({
                 </>
               )}
               <span>·</span>
-              <span>Nivel {student.current_level}</span>
-              {student.goal && <><span>·</span><span>Meta: {student.goal}</span></>}
+              <span>Plan {planRouteEs(student)}</span>
             </div>
           </div>
           <div className="w-full sm:w-auto sm:min-w-[220px] space-y-2">

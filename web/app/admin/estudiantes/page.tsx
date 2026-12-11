@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getStudents, getStudentsOverview, goalLevelEs, ritmoLabelEs, subscriptionStatusEs, studentAlerts } from "@/lib/academy";
+import { getStudents, getStudentsOverview, planRoute, ritmoLabelEs, subscriptionStatusEs, studentAlerts } from "@/lib/academy";
 import { adminDriveStatus } from "@/lib/admin-google-drive";
 import RefreshButton from "./RefreshButton";
 
@@ -167,9 +167,9 @@ export default async function StudentsListPage({
                   </Td>
                   <Td>{ov.teacher ?? <span className="text-slate-400">—</span>}</Td>
                   <Td>
-                    <span className="font-medium">{s.current_level}</span>
+                    <span className="font-medium">{planRoute(s).from}</span>
                     <span className="text-slate-400 mx-1">→</span>
-                    <span className="font-medium">{goalLevelEs(s.goal)}</span>
+                    <span className="font-medium">{planRoute(s).to}</span>
                   </Td>
                   <Td>{ritmoLabelEs(s)}</Td>
                   <Td>

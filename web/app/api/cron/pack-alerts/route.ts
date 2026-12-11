@@ -4,7 +4,7 @@ import { createNotification, isNotificationsOptOut } from "@/lib/notifications";
 import { sendPackMilestoneEmail } from "@/lib/email/send";
 import { sendWhatsappText } from "@/lib/whatsapp";
 import { getActiveTemplate, renderTemplate } from "@/lib/message-stats";
-import { goalLevelEs } from "@/lib/academy";
+import { planRoute, leadLevelOf } from "@/lib/academy";
 import { deactivateStudent } from "@/lib/student-deactivate";
 import { removeTeacherCalendarEvents } from "@/lib/teacher-calendar-sync";
 
@@ -95,7 +95,7 @@ async function run(req: Request) {
   const sb = supabaseAdmin();
   const details: Array<Record<string, unknown>> = [];
 
-  const SELECT = "id, user_id, goal, clases_totales, classes_remaining, subscription_status, acuerdo_cierre, conversion_source, users!inner(full_name, email, phone, active)";
+  const SELECT = "id, user_id, current_level, goal, lead:leads!students_lead_id_fkey(german_level), clases_totales, classes_remaining, subscription_status, acuerdo_cierre, conversion_source, users!inner(full_name, email, phone, active)";
   const berlinDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(d); // YYYY-MM-DD
   const fechaEs = (d: Date) => new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
   const pickUser = (raw: Record<string, unknown>) => {
@@ -157,7 +157,7 @@ async function run(req: Request) {
 
     const vars = {
       nombre:    fullName.split(/\s+/)[0],
-      meta:      goalLevelEs((raw.goal as string | null) ?? null),
+      meta:      planRoute({ current_level: (raw.current_level as string | null) ?? null, goal: (raw.goal as string | null) ?? null, lead_level: leadLevelOf(raw.lead) }).to,
       total:     String(total),
       restantes: String(remaining),
       fecha_fin: fechaEs(new Date(Date.now() + GRACE_DAYS * 86_400_000)),

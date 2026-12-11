@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getStudentById, moneyFromCents, subscriptionStatusEs, subscriptionTypeEs } from "@/lib/academy";
+import { getStudentById, planRouteEs, moneyFromCents, subscriptionStatusEs, subscriptionTypeEs } from "@/lib/academy";
 import { listStudentPayments, moneyFromCents as moneyFromCentsFinance } from "@/lib/finance";
 import { RecordPaymentButton } from "@/components/admin/RecordPaymentButton";
 import { IssueCertificateButton } from "@/components/admin/IssueCertificateButton";
@@ -220,7 +220,8 @@ export default async function StudentDetailPage({
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="lg:col-span-1 space-y-5">
           <Panel title="Datos académicos">
-            <Kv k="Nivel actual" v={student.current_level} />
+            <Kv k="Plan"         v={planRouteEs(student)} />
+            <Kv k="Curso actual" v={student.current_level} />
             <Kv k="Meta"         v={student.goal ?? "—"} />
           </Panel>
 
