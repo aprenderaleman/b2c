@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveCloserActor } from "@/lib/closer-auth";
 import { supabaseAdmin } from "@/lib/supabase";
+import { canWorkLead } from "@/lib/closer-alias";
 
 export async function GET(
   _req: Request,
@@ -20,7 +21,7 @@ export async function GET(
     .eq("id", leadId)
     .single();
 
-  if (!lead || (lead as { closer_id: string | null }).closer_id !== closerId) {
+  if (!lead || !(await canWorkLead(closerId, (lead as { closer_id: string | null }).closer_id))) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 

@@ -4,6 +4,7 @@ import { resolveCloserActor } from "@/lib/closer-auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { startChain } from "@/lib/chain-engine";
 import { registerContact } from "@/lib/contacts";
+import { canWorkLead } from "@/lib/closer-alias";
 
 /**
  * POST /api/closer/leads/[id]/sesion-resultado — el closer marca el
@@ -47,7 +48,7 @@ export async function POST(
     .single();
 
   if (!lead) return NextResponse.json({ error: "lead_not_found" }, { status: 404 });
-  if (lead.closer_id !== actor.id) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  if (!(await canWorkLead(actor.id, lead.closer_id))) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   if (!lead.sesion_plan_at) return NextResponse.json({ error: "sin_sesion" }, { status: 400 });
 
   const asistio = parsed.data.resultado === "asistio";

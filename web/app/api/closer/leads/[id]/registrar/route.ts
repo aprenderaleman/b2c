@@ -3,6 +3,7 @@ import { z } from "zod";
 import { resolveCloserActor } from "@/lib/closer-auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { processActionResult, parseOccurredAt } from "@/lib/closer-action-flow";
+import { canWorkLead } from "@/lib/closer-alias";
 
 /**
  * POST /api/closer/leads/[id]/registrar — registrar un resultado sobre
@@ -53,7 +54,7 @@ export async function POST(
     .single();
 
   if (!lead) return NextResponse.json({ error: "lead_not_found" }, { status: 404 });
-  if (lead.closer_id !== closerId) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  if (!(await canWorkLead(closerId, lead.closer_id))) return NextResponse.json({ error: "forbidden" }, { status: 403 });
 
   try {
     await processActionResult({

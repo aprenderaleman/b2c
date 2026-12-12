@@ -3,6 +3,7 @@ import { z } from "zod";
 import { resolveCloserActor } from "@/lib/closer-auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { processLayer2Action, resolveMessageForCloser } from "@/lib/closer-layer2-actions";
+import { canWorkLead } from "@/lib/closer-alias";
 
 const TEMPLATE_KIND: Record<string, string> = {
   no_contesto: "chain8b_no_contesto",
@@ -41,7 +42,7 @@ export async function POST(
     .eq("id", leadId)
     .single();
 
-  if (!lead || (lead as { closer_id: string | null }).closer_id !== closerId) {
+  if (!lead || !(await canWorkLead(closerId, (lead as { closer_id: string | null }).closer_id))) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 

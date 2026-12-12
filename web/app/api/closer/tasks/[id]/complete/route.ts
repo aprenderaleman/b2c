@@ -3,6 +3,7 @@ import { z } from "zod";
 import { resolveCloserActor } from "@/lib/closer-auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { processActionResult, parseOccurredAt } from "@/lib/closer-action-flow";
+import { canWorkLead } from "@/lib/closer-alias";
 
 // Nota obligatoria ≥5 chars (CRM Closer F1): la comisión depende del
 // contacto registrado, así que cada acción deja constancia verificable.
@@ -63,10 +64,15 @@ export async function POST(
       .select("closer_id")
       .eq("id", leadId)
       .maybeSingle();
-    if ((leadRow as { closer_id: string | null } | null)?.closer_id !== closerId) {
+    const leadCloserId = (leadRow as { closer_id: string | null } | null)?.closer_id ?? null;
+    if (!(await canWorkLead(closerId, leadCloserId))) {
       return NextResponse.json({ error: "forbidden" }, { status: 403 });
     }
-    await sb.from("tareas_closer").update({ closer_id: closerId }).eq("id", taskId);
+    // Solo adopta la tarea si el lead es suyo; en cartera compartida la
+    // tarea sigue a nombre del dueño del lead.
+    if (leadCloserId === closerId) {
+      await sb.from("tareas_closer").update({ closer_id: closerId }).eq("id", taskId);
+    }
   }
 
   try {

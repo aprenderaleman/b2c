@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { CloserLeadDetail } from "@/components/closer/CloserLeadDetail";
 import { getLastContacts, fmtLastContact } from "@/lib/contacts";
 import { LeadContactsHistory } from "@/components/contacts/LeadContactsHistory";
+import { canWorkLead, closerFirstNames, HOLD_MS, HOLD_DAYS } from "@/lib/closer-alias";
 
 export const metadata = { title: "Lead · Closer" };
 
@@ -27,7 +28,7 @@ export default async function CloserLeadPage({
     .eq("id", leadId)
     .single();
 
-  if (!lead || lead.closer_id !== closerId) redirect("/closer/urgentes");
+  if (!lead || !(await canWorkLead(closerId, lead.closer_id))) redirect("/closer/urgentes");
   // CRM Closer F2 (Gelfis 2026-11-25): además del funnel /sesion-plan,
   // el closer vuelve a recibir leads post-trial por rotación — la ficha
   // abre para cualquier lead asignado a él (antes exigía sesion_plan_at).
@@ -42,9 +43,8 @@ export default async function CloserLeadPage({
       .limit(50),
     sb
       .from("acciones_closer")
-      .select("id, tipo, contenido, resultado, duracion_seg, created_at")
+      .select("id, tipo, contenido, resultado, duracion_seg, created_at, closer_id")
       .eq("lead_id", leadId)
-      .eq("closer_id", closerId)
       .order("created_at", { ascending: false })
       .limit(50),
     getGelfisNotes(leadId),
@@ -58,7 +58,26 @@ export default async function CloserLeadPage({
     content: r.content as string,
     created_at: r.timestamp as string,
   }));
-  const acciones = accionesResult.data ?? [];
+  // Cartera compartida (Gelfis 2026-12-12): la ficha muestra las acciones
+  // de TODOS los closers sobre el lead, con su autor, y avisa si otro lo
+  // lleva (última acción suya en los últimos HOLD_DAYS días).
+  const accionesAll = (accionesResult.data ?? []) as Array<{
+    id: string; tipo: string; contenido: string | null; resultado: string | null;
+    duracion_seg: number | null; created_at: string; closer_id: string;
+  }>;
+  const nombres = await closerFirstNames([lead.closer_id as string, ...accionesAll.map((a) => a.closer_id)]);
+  const acciones = accionesAll.map((a) => ({
+    ...a,
+    contenido: a.closer_id !== closerId && a.contenido
+      ? `[${nombres.get(a.closer_id) ?? "Otro closer"}] ${a.contenido}`
+      : a.closer_id !== closerId ? `[${nombres.get(a.closer_id) ?? "Otro closer"}]` : a.contenido,
+  }));
+  const ultimaAccion = accionesAll.find((a) => a.tipo !== "nota") ?? null;
+  const llevaOtro = ultimaAccion && ultimaAccion.closer_id !== closerId
+    && Date.now() - new Date(ultimaAccion.created_at).getTime() < HOLD_MS
+    ? { nombre: nombres.get(ultimaAccion.closer_id) ?? "otro closer", at: ultimaAccion.created_at }
+    : null;
+  const duenoNombre = lead.closer_id !== closerId ? (nombres.get(lead.closer_id as string) ?? "otro closer") : null;
 
   // Notas unificadas: teacher_note (timeline) + notas de Gelfis + notas del closer
   const closerName = (session.user.name ?? "").trim().split(/\s+/)[0] || "Closer";
@@ -69,7 +88,7 @@ export default async function CloserLeadPage({
     ...gelfisNotes.map((n) => ({ id: `gn-${n.id}`, author: "Gelfis", content: n.note, created_at: n.created_at })),
     ...acciones
       .filter((a) => a.tipo === "nota" && a.contenido)
-      .map((a) => ({ id: `ac-${a.id}`, author: closerName, content: a.contenido as string, created_at: a.created_at as string })),
+      .map((a) => ({ id: `ac-${a.id}`, author: a.closer_id === closerId ? closerName : (nombres.get(a.closer_id) ?? "Closer"), content: a.contenido as string, created_at: a.created_at as string })),
   ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   const leadTipo = tasks.find((t) => t.tipo === "tipo_a" || t.tipo === "tipo_b")?.tipo ?? null;
@@ -139,6 +158,17 @@ export default async function CloserLeadPage({
 
   return (
     <main className="space-y-5">
+      {llevaOtro ? (
+        <div className="rounded-xl border border-rose-300/60 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-100">
+          🔒 <strong>{llevaOtro.nombre}</strong> contactó a este lead el{" "}
+          {new Date(llevaOtro.at).toLocaleString("es-ES", { timeZone: "Europe/Berlin", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.
+          {" "}Habla con {llevaOtro.nombre} antes de llamarlo. Queda libre a los {HOLD_DAYS} días sin contacto.
+        </div>
+      ) : duenoNombre ? (
+        <div className="rounded-xl border border-sky-300/50 bg-sky-500/10 px-4 py-2.5 text-sm text-sky-100">
+          Lead de <strong>{duenoNombre}</strong>, sin contacto de closer en los últimos {HOLD_DAYS} días. Si registras una llamada, queda a tu nombre.
+        </div>
+      ) : null}
       {/* Un solo botón de registro (Gelfis 2026-11-28): el "Registrar"
           del CRM (modal con nota obligatoria + hora, escribe en
           acciones_closer = atribución de comisión). El RegistrarContacto

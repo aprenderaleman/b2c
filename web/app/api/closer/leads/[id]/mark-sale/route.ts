@@ -3,6 +3,7 @@ import { z } from "zod";
 import { resolveCloserActor } from "@/lib/closer-auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { createAdminNotification } from "@/lib/admin-notifications";
+import { canWorkLead } from "@/lib/closer-alias";
 
 const Body = z.object({
   packId: z.string().min(1),
@@ -38,7 +39,7 @@ export async function POST(
     .single();
 
   if (!lead) return NextResponse.json({ error: "lead_not_found" }, { status: 404 });
-  if (lead.closer_id !== closerId) {
+  if (!(await canWorkLead(closerId, lead.closer_id))) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 

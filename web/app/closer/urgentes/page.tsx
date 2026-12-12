@@ -66,7 +66,7 @@ export default async function CloserUrgentesPage({
         <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
           <p className="px-4 py-2.5 text-xs text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
             {results.length === 0
-              ? `Sin resultados para “${query}” entre tus leads.`
+              ? `Sin resultados para “${query}”.`
               : `${results.length} resultado${results.length === 1 ? "" : "s"} para “${query}”`}
           </p>
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">

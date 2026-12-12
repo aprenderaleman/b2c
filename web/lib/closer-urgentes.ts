@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "./supabase";
 import { getLastContacts, type LastContact } from "./contacts";
+import { closerScopeIds, closerFirstNames, HOLD_MS } from "./closer-alias";
 
 /**
  * CRM Closer F2 (Gelfis 2026-11-25) — cola derivada de /closer/urgentes.
@@ -34,7 +35,7 @@ export const ESPERA_MS = 0;
 /** Asistidos más viejos que esto pasan de Post-trial a Antiguos. */
 export const POST_TRIAL_VENTANA_MS = 7 * 24 * 3_600_000;
 
-export type CloserUrgenteTramo = "bono" | "post_trial" | "no_show" | "antiguo" | "seguimiento";
+export type CloserUrgenteTramo = "bono" | "post_trial" | "no_show" | "antiguo" | "seguimiento" | "otro";
 
 export type CloserUrgenteItem = {
   leadId: string;
@@ -51,6 +52,11 @@ export type CloserUrgenteItem = {
   /** Fecha del seguimiento pactado ya vencido (el lead reaparece con chip) */
   seguimientoAt: string | null;
   ultimoContacto: LastContact | null;
+  /** Cartera compartida: closer dueño del lead cuando no es quien mira. */
+  duenoNombre: string | null;
+  /** Otro closer registró la última acción hace menos de HOLD_DAYS días. */
+  llevaNombre: string | null;
+  llevaAt: string | null;
 };
 
 export type CloserUrgentes = {
@@ -60,6 +66,8 @@ export type CloserUrgentes = {
   antiguos: CloserUrgenteItem[];
   /** Ya contactados por el closer, sin cerrar: su pipeline */
   seguimiento: CloserUrgenteItem[];
+  /** Los lleva otro closer (última acción suya, reciente): no llamar. */
+  conOtro: CloserUrgenteItem[];
   /** Leads ocultos por seguimiento pactado con fecha futura */
   ocultosSeguimiento: number;
 };
@@ -74,16 +82,21 @@ type LeadRow = {
   trial_absent_at: string | null;
   fecha_asignacion_closer: string | null;
   sesion_plan_at: string | null;
+  closer_id: string;
 };
 
 export async function getCloserUrgentes(closerId: string): Promise<CloserUrgentes> {
   const sb = supabaseAdmin();
   const now = Date.now();
 
+  // Cartera compartida: el closer alias del admin ve también los leads de
+  // los demás closers activos; un closer normal solo los suyos.
+  const scope = await closerScopeIds(closerId);
+
   const { data } = await sb
     .from("leads")
-    .select("id, name, whatsapp_normalized, estado_cierre, status, trial_attended_at, trial_absent_at, fecha_asignacion_closer, sesion_plan_at")
-    .eq("closer_id", closerId)
+    .select("id, name, whatsapp_normalized, estado_cierre, status, trial_attended_at, trial_absent_at, fecha_asignacion_closer, sesion_plan_at, closer_id")
+    .in("closer_id", scope)
     .in("estado_cierre", ["activo", "seguimiento_pactado"])
     .not("status", "in", "(converted,lost)")
     .limit(500);
@@ -110,19 +123,34 @@ export async function getCloserUrgentes(closerId: string): Promise<CloserUrgente
     }
   }
 
-  // Leads YA contactados por este closer (cualquier acción registrada
-  // menos las notas sueltas) → pestaña "En seguimiento".
+  // Acciones de CUALQUIER closer sobre estos leads (no notas):
+  //  - contactados: los que tocó ESTE closer → su pestaña "En seguimiento".
+  //  - lleva: autor de la última acción reciente; si es otro closer, el
+  //    lead sale de las colas de pendientes para no pisarse.
   const contactados = new Set<string>();
+  const ultima = new Map<string, { closerId: string; at: string }>();
   if (rows.length > 0) {
     const { data: acciones } = await sb
       .from("acciones_closer")
-      .select("lead_id, tipo")
-      .eq("closer_id", closerId)
-      .in("lead_id", rows.map((r) => r.id));
-    for (const a of (acciones ?? []) as Array<{ lead_id: string; tipo: string }>) {
-      if (a.tipo !== "nota") contactados.add(a.lead_id);
+      .select("lead_id, tipo, closer_id, created_at")
+      .in("lead_id", rows.map((r) => r.id))
+      .limit(5000);
+    for (const a of (acciones ?? []) as Array<{ lead_id: string; tipo: string; closer_id: string; created_at: string }>) {
+      if (a.tipo === "nota") continue;
+      if (a.closer_id === closerId) contactados.add(a.lead_id);
+      const prev = ultima.get(a.lead_id);
+      if (!prev || a.created_at > prev.at) ultima.set(a.lead_id, { closerId: a.closer_id, at: a.created_at });
     }
   }
+  const nombres = await closerFirstNames([
+    ...rows.map((r) => r.closer_id),
+    ...[...ultima.values()].map((u) => u.closerId),
+  ]);
+  const llevaOtro = (leadId: string): { closerId: string; at: string } | null => {
+    const u = ultima.get(leadId);
+    if (!u || u.closerId === closerId) return null;
+    return now - new Date(u.at).getTime() < HOLD_MS ? u : null;
+  };
 
   const lastContacts = await getLastContacts(rows.map((r) => r.id));
 
@@ -141,6 +169,9 @@ export async function getCloserUrgentes(closerId: string): Promise<CloserUrgente
       enEspera: tramo === "bono" && attendedMs !== null && now - attendedMs < ESPERA_MS,
       seguimientoAt: segVencido.get(r.id) ?? null,
       ultimoContacto: lastContacts.get(r.id) ?? null,
+      duenoNombre: r.closer_id !== closerId ? (nombres.get(r.closer_id) ?? "otro closer") : null,
+      llevaNombre: llevaOtro(r.id) ? (nombres.get(llevaOtro(r.id)!.closerId) ?? "otro closer") : null,
+      llevaAt: llevaOtro(r.id)?.at ?? null,
     };
   };
 
@@ -149,6 +180,7 @@ export async function getCloserUrgentes(closerId: string): Promise<CloserUrgente
   const noShows: CloserUrgenteItem[] = [];
   const antiguos: CloserUrgenteItem[] = [];
   const seguimiento: CloserUrgenteItem[] = [];
+  const conOtro: CloserUrgenteItem[] = [];
   let ocultosSeguimiento = 0;
 
   for (const r of rows) {
@@ -160,6 +192,10 @@ export async function getCloserUrgentes(closerId: string): Promise<CloserUrgente
 
     // Seguimiento pactado a futuro: fuera de la cola hasta su fecha.
     if (segFuturo.has(r.id)) { ocultosSeguimiento++; continue; }
+
+    // Lo lleva otro closer (última acción suya, reciente) → fuera de las
+    // colas de trabajo, visible en "Con otro closer".
+    if (llevaOtro(r.id)) { conOtro.push(toItem(r, "otro")); continue; }
 
     // Ya contactado → pipeline "En seguimiento" (las demás pestañas son
     // colas de pendientes por tocar).
@@ -221,7 +257,9 @@ export async function getCloserUrgentes(closerId: string): Promise<CloserUrgente
     return ca - cb;
   });
 
-  return { bono, postTrial, noShows, antiguos, seguimiento, ocultosSeguimiento };
+  conOtro.sort((a, b) => new Date(b.llevaAt ?? 0).getTime() - new Date(a.llevaAt ?? 0).getTime());
+
+  return { bono, postTrial, noShows, antiguos, seguimiento, conOtro, ocultosSeguimiento };
 }
 
 // ── Buscador del closer (Gelfis 2026-11-27, clonado del setter) ─────────
@@ -259,7 +297,7 @@ export async function searchLeadsForCloser(closerId: string, q: string): Promise
   const { data } = await sb
     .from("leads")
     .select("id, name, email, whatsapp_normalized, whatsapp_raw, status, created_at")
-    .eq("closer_id", closerId)
+    .in("closer_id", await closerScopeIds(closerId))
     .or(ors.join(","))
     .order("created_at", { ascending: false })
     .limit(50);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomBytes } from "crypto";
 import { auth } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
+import { canWorkLead } from "@/lib/closer-alias";
 
 // Mismo fix que en /api/public/book-trial (Gelfis 2026-10-29): pedir
 // más bytes para garantizar 8 chars tras remover `_` y `-`.
@@ -43,7 +44,7 @@ export async function POST(
   if (!lead) {
     return NextResponse.json({ error: "lead_not_found" }, { status: 404 });
   }
-  if (role === "closer" && lead.closer_id !== closerId) {
+  if (role === "closer" && !(await canWorkLead(closerId, lead.closer_id))) {
     return NextResponse.json({ error: "not_your_lead" }, { status: 403 });
   }
 

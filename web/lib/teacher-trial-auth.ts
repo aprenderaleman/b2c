@@ -20,7 +20,8 @@ export async function assertTeacherOwnsTrialLead(
       .select("closer_id")
       .eq("id", leadId)
       .maybeSingle();
-    if (!lead || (lead as { closer_id: string | null }).closer_id !== userId) {
+    const { canWorkLead } = await import("./closer-alias");
+    if (!lead || !(await canWorkLead(userId, (lead as { closer_id: string | null }).closer_id))) {
       throw new Error("not_owner");
     }
 

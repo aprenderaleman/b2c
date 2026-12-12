@@ -10,7 +10,7 @@ import { useState } from "react";
 import Link from "next/link";
 import type { CloserUrgenteItem, CloserUrgentes } from "@/lib/closer-urgentes";
 
-type TabKey = "bono" | "post_trial" | "no_show" | "antiguo" | "seguimiento";
+type TabKey = "bono" | "post_trial" | "no_show" | "antiguo" | "seguimiento" | "otro";
 
 const TAB_META: Record<TabKey, { label: string; empty: string }> = {
   bono:        { label: "1️⃣ 🎁 Bono activo",        empty: "Nadie con bono corriendo ahora mismo." },
@@ -18,6 +18,7 @@ const TAB_META: Record<TabKey, { label: string; empty: string }> = {
   no_show:     { label: "3️⃣ No asistieron",         empty: "Sin no-shows pendientes." },
   antiguo:     { label: "4️⃣ Antiguos",              empty: "Sin leads antiguos asignados." },
   seguimiento: { label: "5️⃣ En seguimiento",        empty: "Aún no has contactado a nadie sin cerrar." },
+  otro:        { label: "🔒 Con otro closer",        empty: "Nadie más está trabajando tus leads." },
 };
 
 export function CloserUrgentesTabs({ data }: { data: CloserUrgentes }) {
@@ -29,12 +30,15 @@ export function CloserUrgentesTabs({ data }: { data: CloserUrgentes }) {
     no_show: data.noShows,
     antiguo: data.antiguos,
     seguimiento: data.seguimiento,
+    otro: data.conOtro,
   };
+  // "Con otro closer" solo aparece cuando hay alguno.
+  const tabs = (Object.keys(TAB_META) as TabKey[]).filter((k) => k !== "otro" || data.conOtro.length > 0);
 
   return (
     <div>
       <div role="tablist" className="flex flex-wrap gap-2">
-        {(Object.keys(TAB_META) as TabKey[]).map((key) => (
+        {tabs.map((key) => (
           <button
             key={key}
             role="tab"
@@ -82,6 +86,16 @@ function Row({ item }: { item: CloserUrgenteItem }) {
       >
         <span className="font-medium text-slate-900 dark:text-slate-100">{item.nombre}</span>
 
+        {item.llevaNombre && (
+          <Chip cls="bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30">
+            🔒 Lo lleva {item.llevaNombre}{item.llevaAt ? ` · ${fmtFecha(item.llevaAt)}` : ""}
+          </Chip>
+        )}
+        {!item.llevaNombre && item.duenoNombre && (
+          <Chip cls="bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30">
+            De {item.duenoNombre}
+          </Chip>
+        )}
         {item.tramo === "bono" && item.enEspera && (
           <Chip cls="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">
             ⏳ En espera
