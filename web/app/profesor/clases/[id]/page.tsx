@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireRoleWithImpersonation } from "@/lib/rbac";
+import { AvisoRenovacion } from "@/components/teacher/AvisosRenovacion";
+import { avisosPorEstudiante } from "@/lib/avisos-renovacion";
 import { getTeacherByUserId } from "@/lib/academy";
 import { classStatusEs, formatClassDateEs, formatClassTimeEs, getClassById } from "@/lib/classes";
 import { EndClassModal } from "@/components/classes/EndClassModal";
@@ -48,11 +50,19 @@ export default async function TeacherClassDetail({
   const elapsedMin = Math.max(1, Math.round((Date.now() - startedMs) / 60000));
   const suggested  = Math.min(cls.duration_minutes * 2, elapsedMin);
 
+  // Avisos de renovación de los estudiantes de esta clase (no en el Club).
+  const avisosMap = await avisosPorEstudiante(session.user.id);
+  const avisosClase = cls.participants.map(p => avisosMap.get(p.student_id)).filter((a): a is NonNullable<typeof a> => Boolean(a));
+
   return (
     <main className="space-y-5">
       <Link href="/profesor" className="text-sm text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400">
         ← Volver a mi inicio
       </Link>
+
+      {avisosClase.map(a => (
+        <AvisoRenovacion key={a.id} id={a.id} studentName={a.studentName} restantes={a.restantes} soloLectura={Boolean(session.impersonation)} />
+      ))}
 
       {/* Opens when teacher returns from /aula/[id] with ?end=1 */}
       {cls.status !== "completed" && (

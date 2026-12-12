@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireRoleWithImpersonation } from "@/lib/rbac";
+import { AvisoRenovacion } from "@/components/teacher/AvisosRenovacion";
+import { avisosPorEstudiante } from "@/lib/avisos-renovacion";
 import { getStudentById, getTeacherByUserId, planRouteEs } from "@/lib/academy";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getStudentProgress, listNotesForStudent } from "@/lib/teacher-notes";
@@ -110,11 +112,17 @@ export default async function TeacherStudentDetail({
   // Garantía con las reglas del contrato (asistencia + ejercicios de SCHULE).
   const garantiaView = await getGarantiaView(studentId).catch(() => null);
 
+  const aviso = (await avisosPorEstudiante(session.user.id)).get(studentId) ?? null;
+
   return (
     <main className="space-y-5">
       <Link href="/profesor" className="text-sm text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400">
         ← Volver al inicio
       </Link>
+
+      {aviso && (
+        <AvisoRenovacion id={aviso.id} studentName={aviso.studentName} restantes={aviso.restantes} soloLectura={Boolean(session.impersonation)} />
+      )}
 
       <header className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
         <div className="flex items-start justify-between gap-4 flex-wrap">

@@ -4,6 +4,8 @@ import { getTeacherByUserId, planRoute, leadLevelOf, ritmoLabelEs } from "@/lib/
 import { supabaseAdmin } from "@/lib/supabase";
 import { ViewAsStudentButton } from "@/components/teacher/ViewAsStudentButton";
 import { getClassBalance } from "@/lib/class-balance";
+import { AvisoRenovacion } from "@/components/teacher/AvisosRenovacion";
+import { avisosPorEstudiante } from "@/lib/avisos-renovacion";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Mis estudiantes · Profesor" };
@@ -105,6 +107,10 @@ export default async function TeacherStudentsPage() {
       }),
   );
 
+  // Avisos de renovación sin confirmar (≤10 clases), por estudiante.
+  const avisos = await avisosPorEstudiante(session.user.id);
+  const soloLectura = Boolean(session.impersonation);
+
   const list = Array.from(seen.values()).sort((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email));
 
   return (
@@ -149,6 +155,9 @@ export default async function TeacherStudentsPage() {
                       <Link href={`/profesor/estudiantes/${s.id}`} className="font-medium text-slate-900 dark:text-slate-100 hover:text-brand-600 dark:hover:text-brand-400">
                         {s.name ?? s.email}
                       </Link>
+                      {avisos.get(s.id) && (
+                        <AvisoRenovacion compact id={avisos.get(s.id)!.id} studentName={avisos.get(s.id)!.studentName} restantes={avisos.get(s.id)!.restantes} soloLectura={soloLectura} />
+                      )}
                     </Td>
                     <Td>
                       <span className="font-medium">{planRoute({ current_level: s.level, goal: s.goal, lead_level: s.leadLevel }).from}</span>

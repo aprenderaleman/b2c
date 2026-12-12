@@ -7,6 +7,7 @@ import { getActiveTemplate, renderTemplate } from "@/lib/message-stats";
 import { planRoute, leadLevelOf } from "@/lib/academy";
 import { deactivateStudent } from "@/lib/student-deactivate";
 import { removeTeacherCalendarEvents } from "@/lib/teacher-calendar-sync";
+import { crearAvisoRenovacion } from "@/lib/avisos-renovacion";
 
 /**
  * GET /api/cron/pack-alerts — cada hora en punto (vercel.json), pero solo
@@ -212,12 +213,16 @@ async function run(req: Request) {
         if (t) {
           await createNotification({
             user_id: (t as { user_id: string }).user_id, type: "generic",
-            title: `${fullName} — ${milestone === 0 ? `meta cumplida, acceso ${GRACE_DAYS} días más` : `${remaining} clases restantes`}`,
+            title: `${fullName} — ${milestone === 0 ? `meta cumplida, acceso ${GRACE_DAYS} días más` : `le quedan ${remaining} clases: habla de sus próximos pasos`}`,
             body: milestone === 0
               ? `${fullName} completó sus ${total} clases. Mantiene el acceso ${GRACE_DAYS} días; si no renueva, la baja es automática al cumplirse el plazo.`
-              : `A ${fullName} le quedan ${remaining} clases de ${total}.`,
+              : `A ${fullName} le quedan ${remaining} clases de ${total}. En tu próxima clase pregúntale por sus próximos pasos y muéstrale los planes actuales de la academia. Si ya llegó a su meta, ofrécele el Plan Club.`,
             link: "/profesor/estudiantes",
           });
+          // Aviso fijo hasta que el profe confirme (Gelfis 2026-12-12).
+          if (milestone !== 0) {
+            await crearAvisoRenovacion({ teacherUserId: (t as { user_id: string }).user_id, studentId, hito: milestone, restantes: remaining, total });
+          }
         }
       }
     } catch { /* best-effort */ }

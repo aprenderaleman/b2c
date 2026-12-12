@@ -13,6 +13,9 @@ type RegisterOpts = {
   escenario?: string;
 };
 
+/** Cuotas de un mismo estudiante por las que el profe cobra comisión mensual. */
+export const MAX_CUOTAS_CON_COMISION = 6;
+
 export async function registerCommission(opts: RegisterOpts): Promise<number> {
   const sb = supabaseAdmin();
 
@@ -35,6 +38,22 @@ export async function registerCommission(opts: RegisterOpts): Promise<number> {
 
   const commissionCents = Math.round(opts.amountCents * pct / 100);
   if (commissionCents <= 0) return 0;
+
+  // Tope (Gelfis 2026-12-12): la comisión mensual se paga durante los
+  // primeros 6 meses de cada estudiante, es decir, en sus 6 primeras cuotas.
+  // Los ajustes manuales (escenario "ajuste…") no cuentan como cuota.
+  const { data: previas } = await sb
+    .from("comisiones")
+    .select("escenario")
+    .eq("student_id", opts.studentId)
+    .eq("usuario_id", teacherUserId)
+    .eq("tipo", "conversion")
+    .gt("monto_cents", 0);
+  const cuotasPagadas = (previas ?? []).filter(r => !String((r as { escenario: string | null }).escenario ?? "").startsWith("ajuste")).length;
+  if (cuotasPagadas >= MAX_CUOTAS_CON_COMISION) {
+    console.log(`[commission-engine] tope de ${MAX_CUOTAS_CON_COMISION} cuotas alcanzado: student ${opts.studentId}, teacher ${opts.teacherId}`);
+    return 0;
+  }
 
   const mes = new Date().toISOString().slice(0, 7) + "-01";
 
