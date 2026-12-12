@@ -10,7 +10,7 @@
  * constantes — el resto del pipeline (checkout, webhook) las arrastra.
  */
 
-export const TERMS_VERSION   = "condiciones-es-v2.0";
+export const TERMS_VERSION   = "condiciones-es-v2.1";
 export const TERMS_URL       = "https://aprender-aleman.de/condiciones";
 export const PRIVACY_VERSION = "privacidad-es-v2.0";
 export const PRIVACY_URL     = "https://aprender-aleman.de/privacidad";

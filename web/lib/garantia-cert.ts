@@ -1,7 +1,7 @@
 import { supabaseAdmin } from "./supabase";
 import { buildGarantiaPdf, type GarantiaPdfVars } from "./garantia-pdf";
 import { RITMOS, type RitmoId, type GoalId } from "./trial-packs";
-import { isClubOnlyStudent } from "./club-only";
+import { hasNoGuarantee } from "./club-only";
 
 /**
  * Emisión del certificado PDF "Garantía de Nivel por Escrito".
@@ -139,9 +139,9 @@ export async function issueGarantiaCertificate(opts: {
 }): Promise<IssuedGarantia | null> {
   const sb = supabaseAdmin();
 
-  // Plan Club (SCHULE Habla): no tiene Garantía de Nivel. Guard aquí para
-  // que ninguna vía (conversión, backfill admin, descarga del PDF) lo emita.
-  if (await isClubOnlyStudent(opts.studentId)) return null;
+  // Plan Club (SCHULE Habla), Dúo y Trío: sin Garantía de Nivel. Guard aquí
+  // para que ninguna vía (conversión, backfill admin, descarga del PDF) lo emita.
+  if (await hasNoGuarantee(opts.studentId, opts.source.ritmo)) return null;
 
   const { data: existing } = await sb
     .from("certificates")

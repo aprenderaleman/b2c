@@ -24,7 +24,7 @@ import { FirstStepsCard } from "@/components/onboarding/FirstStepsCard";
 import { OnboardingMount } from "@/components/onboarding/OnboardingMount";
 import { getClubForStudent } from "@/lib/club";
 import { ClubSabadoCard } from "@/components/student/ClubSabadoCard";
-import { isClubOnlyStudent } from "@/lib/club-only";
+import { isClubOnlyStudent, isGroupPlanStudent } from "@/lib/club-only";
 
 export const dynamic = "force-dynamic";
 
@@ -114,6 +114,9 @@ export default async function StudentHome() {
   // para la sesión real del alumno; con "Ver como" (admin) el tour se puede
   // abrir a mano con ?tour=1 para revisarlo, sin tocar el estado del alumno.
   const isRealStudent = session.user.role === "student";
+
+  // Dúo y Trío no tienen Garantía de Nivel: sin tarjeta.
+  const sinGarantia = await isGroupPlanStudent(student.id).catch(() => false);
 
   // Garantía v2 (asistencia + SCHULE real): solo si está activada para alumnos.
   const garantiaV2View = (await isGarantiaV2ForStudents()) ? await getGarantiaView(student.id).catch(() => null) : null;
@@ -257,7 +260,7 @@ export default async function StudentHome() {
       {/* Garantía: el alumno sigue viendo la tarjeta de siempre (solo
           asistencia) hasta que se active system_config.garantia_v2_alumnos.
           Profes y admins ya ven la nueva, con el dato real de SCHULE. */}
-      {garantiaV2View
+      {sinGarantia ? null : garantiaV2View
         ? <GarantiaNivelCardV2 view={garantiaV2View} audience="student" />
         : <GarantiaNivelCard
             attendanceRate={student.attendance_rate ?? null}

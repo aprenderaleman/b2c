@@ -169,6 +169,7 @@ async function run(req: Request) {
             objective: str("objective"), packLabel: str("packLabel"),
             grupoMessage: ctx0.grupo === true ? str("message") : undefined,
             closerName: str("closerName"),
+            planClub: ctx0.planClub === true,
             planLines: Array.isArray(ctx0.planLines) ? (ctx0.planLines as unknown[]).map(String) : undefined,
           })
         : sendAttendedInitialMessages(r.lead_id, str("planUrl"))

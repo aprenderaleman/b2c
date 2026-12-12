@@ -14,8 +14,9 @@ import {
   buildGroupUrl, renderGroupOfferMessage,
   type GroupFormat, type GroupLevelId, type GroupRitmo,
 } from "@/lib/group-packs";
+import { PLAN_CLUB, PLAN_CLUB_LINES, PLAN_CLUB_NOTA, buildPlanClubWaText } from "@/lib/plan-club";
 
-type PaymentMode = "flexible" | "unico" | "duo" | "trio";
+type PaymentMode = "flexible" | "unico" | "duo" | "trio" | "club";
 
 const GOALS: { id: GoalId; label: string; emoji: string }[] = [
   { id: "a1_a2",         label: "A1-A2",         emoji: "🇩🇪" },
@@ -53,6 +54,7 @@ export function PaymentLinkModal({
   // botón Enviar queda deshabilitado hasta elegir ambos. El mensaje se
   // genera de plantilla y es editable (preview obligatoria).
   const isGroup = paymentMode === "duo" || paymentMode === "trio";
+  const isClub = paymentMode === "club";
   const [groupLvl, setGroupLvl]     = useState<GroupLevelId | null>(null);
   const [groupRitmo, setGroupRitmo] = useState<GroupRitmo | null>(null);
   const [groupMsg, setGroupMsg]     = useState("");
@@ -94,7 +96,9 @@ export function PaymentLinkModal({
     setError(null);
     startTransition(async () => {
       try {
-        const body = isGroup
+        const body = isClub
+          ? { category: "club" }
+          : isGroup
           ? { category: "grupo", format: paymentMode, lvl: groupLvl, r: groupRitmo, message: groupMsg }
           : paymentMode === "flexible"
           ? { category: "subscription", ritmoId, goalId }
@@ -171,8 +175,8 @@ export function PaymentLinkModal({
         </header>
 
         <div className="p-6 space-y-5">
-          {/* 1. Meta / Goal — no aplica a Dúo/Trío (tienen su propio nivel) */}
-          {!isGroup && (
+          {/* 1. Meta / Goal — no aplica a Dúo/Trío (tienen su propio nivel) ni al Plan Club */}
+          {!isGroup && !isClub && (
           <div>
             <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
               Meta
@@ -207,6 +211,7 @@ export function PaymentLinkModal({
                 { id: "unico" as const,    label: "Pago unico",         emoji: "💳" },
                 { id: "duo" as const,      label: "Dúo",                emoji: "👥" },
                 { id: "trio" as const,     label: "Trío",               emoji: "👨‍👩‍👧" },
+                { id: "club" as const,     label: "Plan Club",          emoji: "🗣️" },
               ]).map(({ id, label, emoji }) => (
                 <button
                   key={id}
@@ -316,6 +321,26 @@ export function PaymentLinkModal({
                   </div>
                 </>
               )}
+            </div>
+          )}
+
+          {/* Plan Club: opción secundaria, sin clases privadas ni garantía */}
+          {isClub && (
+            <div className="space-y-3 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/60 dark:bg-amber-500/5 p-4">
+              <p className="text-xs text-amber-800 dark:text-amber-200">
+                Solo para quien no puede pagar un plan con clases privadas. {PLAN_CLUB_NOTA}
+              </p>
+              <div className="text-xs text-slate-700 dark:text-slate-200 space-y-0.5">
+                {PLAN_CLUB_LINES.map(l => <p key={l}>{l}</p>)}
+              </div>
+              <div>
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                  Mensaje que recibirá {leadName}
+                </span>
+                <pre className="mt-1 whitespace-pre-wrap rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-xs text-slate-800 dark:text-slate-100 font-mono leading-relaxed">
+                  {buildPlanClubWaText({ firstName: leadName.trim().split(/\s+/)[0] || leadName })}
+                </pre>
+              </div>
             </div>
           )}
 

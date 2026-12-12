@@ -9,6 +9,7 @@ import {
 } from "./students";
 import { sendWelcomeStudentEmail } from "./email/send";
 import { issueGarantiaCertificate, type GarantiaSource } from "./garantia-cert";
+import { isGroupPlanStudent } from "./club-only";
 import { sendWhatsappText } from "./whatsapp";
 import { getLeadTrialTeacher } from "./trial-compensation";
 import { startChain, cancelActiveChain } from "./chain-engine";
@@ -324,6 +325,8 @@ export async function convertLeadToStudent(
       body.language,
     ),
     language: body.language,
+    // Dúo/Trío no tienen garantía: sin certificado no se promete el adjunto.
+    sinGarantia: created.studentId ? await isGroupPlanStudent(created.studentId, plan.ritmo).catch(() => false) : false,
   }, garantiaAttachment ? [garantiaAttachment] : undefined);
 
   // Guard anti-duplicados del email de garantía (caso Javier

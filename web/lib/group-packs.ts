@@ -95,10 +95,9 @@ export function renderGroupOfferMessage(opts: {
     url,
     ``,
     `✅ ${price} €/mes/persona · ${sessions} sesiones de 90 min`,
-    `✅ Al terminar vuestro plan la suscripción se cierra sola`,
-    `✅ Cada uno con su Garantía de Nivel por escrito`,
+    `✅ Al terminar su plan la suscripción se cierra sola`,
     `✅ Sin permanencia, cancela cuando quieras`,
     ``,
-    `👉 Paga tu parte y REENVÍA ESTE MISMO ENLACE a ${companions} para que paguen la suya. Quedáis emparejados automáticamente.`,
+    `👉 Paga tu parte y REENVÍA ESTE MISMO ENLACE a ${companions} para que paguen la suya. Quedan emparejados automáticamente.`,
   ].join("\n");
 }

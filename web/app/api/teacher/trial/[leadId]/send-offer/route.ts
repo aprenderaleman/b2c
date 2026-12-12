@@ -17,6 +17,16 @@ import {
 import { schedulePostTrialFollowup, cancelPendingFollowups } from "@/lib/post-trial-followups";
 import { OFFER_DEBOUNCE_MS } from "@/lib/admin-actions";
 import { logCloserAction } from "@/lib/closer-actions";
+import { PLAN_CLUB } from "@/lib/plan-club";
+import { clubClassesForPlan } from "@/lib/club-rules";
+
+/** Línea del Club para el detalle del plan (closer): total fijo por plan. */
+const clubLine = (privadas: number) => {
+  const club = clubClassesForPlan(privadas);
+  return club > 0
+    ? `🗣️ Club de conversación los sábados: ${club} clases más (${privadas + club} en total)`
+    : `🗣️ Club de conversación los sábados, incluido`;
+};
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://b2c.aprender-aleman.de").replace(/\/$/, "");
 
@@ -80,6 +90,83 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
   const kidsPayment = body.kidsPayment as "single" | "flexible" | undefined;
 
   if (!category) return NextResponse.json({ error: "missing_category" }, { status: 400 });
+
+  // ── Plan Club (Gelfis 2026-12-12) ───────────────────────────────────
+  // Opción secundaria: Club + SCHULE + HANS por 145 €/mes, sin clases
+  // privadas ni garantía. El enlace es el Payment Link de SCHULE (plan
+  // Habla); SCHULE cobra y da de alta al estudiante. No se guarda en
+  // ofertas_enviadas: no hay clases que contratar y así un pago posterior
+  // de otro plan nunca se empareja con esta oferta.
+  if ((category as string) === "club") {
+    const sbC = supabaseAdmin();
+    const cCloserId: string | null = user.role === "closer" ? user.id : null;
+    const { data: lRow } = await sbC
+      .from("leads").select("name, whatsapp_normalized, email, meta, trial_attended_at").eq("id", leadId).maybeSingle();
+    if (!lRow) return NextResponse.json({ error: "lead_not_found" }, { status: 404 });
+    const lead = lRow as { name: string | null; whatsapp_normalized: string | null; email: string | null; meta: unknown; trial_attended_at: string | null };
+
+    let closerName: string | undefined;
+    if (cCloserId) {
+      const { data: cu } = await sbC.from("users").select("full_name").eq("id", cCloserId).maybeSingle();
+      closerName = (cu as { full_name: string | null } | null)?.full_name ?? "";
+    }
+
+    let sent: { ok: boolean; reason?: string };
+    if (!lead.whatsapp_normalized && !lead.email) {
+      await cancelPendingFollowups(leadId, "offer_sent").catch(() => 0);
+      sent = { ok: false, reason: "no_contact_on_lead" };
+    } else {
+      const sched = await schedulePostTrialFollowup({
+        leadId,
+        kind: "enviar_enlace",
+        delayMs: OFFER_DEBOUNCE_MS,
+        context: {
+          inicial: true, planClub: true, packLink: PLAN_CLUB.url, packLabel: PLAN_CLUB.name,
+          ...(closerName !== undefined ? { closerName } : {}),
+        },
+      }).catch(e => ({ ok: false, reason: e instanceof Error ? e.message : "schedule_failed" }));
+      sent = sched.ok ? { ok: true } : { ok: false, reason: sched.reason ?? "schedule_failed" };
+    }
+
+    const existingMeta = (lead.meta && typeof lead.meta === "object") ? lead.meta as Record<string, unknown> : {};
+    await sbC.from("leads").update({
+      status:            "trial_attended",
+      trial_attended_at: lead.trial_attended_at ?? new Date().toISOString(),
+      next_contact_date: new Date(Date.now() + 3 * 24 * 3600_000).toISOString(),
+      meta: {
+        ...existingMeta,
+        awaiting_payment_confirmation_since: new Date().toISOString(),
+        last_offered_pack:    "plan_club",
+        last_offered_payment: "flexible",
+      },
+    }).eq("id", leadId);
+
+    await sbC.from("lead_timeline").insert({
+      lead_id: leadId,
+      type: "agent_note",
+      author: "system",
+      content: `🗣️ Oferta ${PLAN_CLUB.name} enviada: ${PLAN_CLUB.priceMonth} €/mes · Club, SCHULE y HANS, sin clases privadas ni garantía${sent.ok ? " · WhatsApp y email programados (salen en unos minutos)" : ` · ⚠️ NO programado (${sent.reason ?? "error"})`}`,
+      metadata: { kind: "offer_sent", category: "plan_club", url: PLAN_CLUB.url, closer_id: cCloserId, ok: sent.ok },
+    });
+
+    if (cCloserId) {
+      await logCloserAction({
+        closerId: cCloserId, leadId, tipo: "whatsapp",
+        contenido: `Oferta ${PLAN_CLUB.name} enviada · ${PLAN_CLUB.priceMonth} €/mes`,
+        resultado: "enlace_inscripcion",
+      }).catch(() => {});
+    } else {
+      await registerContact({
+        leadId,
+        actor: await actorFromPanelUser(user),
+        actionType: "enviar_enlace",
+        channel: "whatsapp",
+        note: `Oferta ${PLAN_CLUB.name} · ${PLAN_CLUB.priceMonth} €/mes`,
+      });
+    }
+
+    return NextResponse.json({ ok: true, url: PLAN_CLUB.url, waSent: sent.ok, waReason: sent.ok ? null : (sent.reason ?? "error") });
+  }
 
   // ── Dúo / Trío (Gelfis 2026-10-31) ──────────────────────────────────
   // Rama propia: el enlace es la URL /g/ del sitio raíz (no Stripe-
@@ -250,7 +337,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     fechaLlegada = computeFechaLlegada(g.months);
     planLines = [
       `📚 ${GOAL_PLAN_NAMES[goalId as GoalId] ?? g.label} · ${GOAL_NIVEL_TXT[goalId as GoalId] ?? g.label}`,
-      `🗓️ Ritmo ${r.name}: ${r.classesPerMonth} clases al mes`,
+      `🗓️ Ritmo ${r.name}: ${r.classesPerMonth} clases privadas al mes`,
+      clubLine(g.classes),
       `💶 ${eur(r.pricePerMonth * 100)}/mes durante ${g.months} meses`,
       `🇩🇪 Llegas a tu ${GOAL_SHORT_LABELS[goalId as GoalId] ?? g.label} en ${fechaLlegada}`,
     ];
@@ -275,7 +363,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     fechaLlegada = computeFechaLlegada(refMonths);
     planLines = [
       `📚 ${GOAL_PLAN_NAMES[goalId as GoalId] ?? p.name} · ${GOAL_NIVEL_TXT[goalId as GoalId] ?? p.name}`,
-      `💶 Pago único de ${eur(p.priceCents)} · ${classes} clases`,
+      `💶 Pago único de ${eur(p.priceCents)} · ${classes} clases privadas`,
+      clubLine(classes),
       `🇩🇪 Llegas a tu ${GOAL_SHORT_LABELS[goalId as GoalId] ?? p.name} en ${fechaLlegada}`,
     ];
     isOneTime = true;

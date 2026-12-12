@@ -12,6 +12,8 @@ export type WelcomeStudentVars = {
   language: "es" | "de";
   /** Plan Club (SCHULE Habla): sin Garantía de Nivel, sin profesor ni clases privadas. */
   clubOnly?: boolean;
+  /** Dúo/Trío: plan sin Garantía de Nivel → no se menciona el adjunto. */
+  sinGarantia?: boolean;
 };
 
 export function renderWelcomeStudent(v: WelcomeStudentVars): RenderedEmail {
@@ -58,7 +60,7 @@ function renderES(v: WelcomeStudentVars): RenderedEmail {
 
     ${v.clubOnly
       ? p("Tu plan incluye el <strong>Club de conversación</strong> de los sábados, SCHULE y Hans. En tu inicio verás la próxima clase del Club para confirmar tu asistencia.")
-      : p("Tu <strong>Garantía de Nivel por escrito</strong> va adjunta a este correo.")}
+      : v.sinGarantia ? "" : p("Tu <strong>Garantía de Nivel por escrito</strong> va adjunta a este correo.")}
     ${p("¡Bienvenido/a oficialmente! 🇩🇪")}
     ${p(`<em style="color:#64748b;">Gelfis · Aprender-Aleman.de</em>`)}
   `;

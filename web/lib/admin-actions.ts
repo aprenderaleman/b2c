@@ -1,6 +1,7 @@
 // Server-side helpers shared by the /api/admin/* routes.
 // Every mutation also writes to lead_timeline so the dashboard has an audit trail.
 
+import { PLAN_CLUB, buildPlanClubWaText } from "./plan-club";
 import { supabaseAdmin } from "./supabase";
 import { sendWhatsappText } from "./whatsapp";
 import { sendPostTrialFollowupEmail, sendPostTrialFollowupGenericEmail, sendTrialAttendedFollowupEmail, sendTrialAbsentFollowupEmail } from "./email/send";
@@ -304,6 +305,8 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
   closerName?: string;
   /** Detalle del plan (closer): una línea por dato. */
   planLines?: string[];
+  /** Plan Club (145 €/mes): copy propio, WhatsApp + email, sin bono ni +24 h. */
+  planClub?: boolean;
 }): Promise<{ waOk: boolean; emailOk: boolean; reason?: string }> {
   const sb = supabaseAdmin();
   const { data: leadRow } = await sb
@@ -361,6 +364,8 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
     return { waOk: res.ok, emailOk: false, reason: res.ok ? undefined : res.reason };
   }
 
+  if (ctx.planClub) return sendPlanClubOfferMessages(sb, leadId, lead, ctx.closerName);
+
   if (ctx.closerName !== undefined) return sendCloserOfferMessages(sb, leadId, lead, ctx);
 
   const opts = ctx.packId ? {
@@ -401,6 +406,7 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
     `1️⃣ Al momento recibes por correo tus accesos a la plataforma.`,
     `2️⃣ Tu profe te escribe por el chat para fijar tu primera clase.`,
     `3️⃣ Desde el primer día tienes SCHULE, con tus lecciones y ejercicios, y HANS, tu asistente de alemán 24/7.`,
+    ...(ctx.packId === "kids" ? [] : [`4️⃣ Todos los sábados tienes el Club de conversación: una clase grupal incluida en tu plan.`]),
     ``,
     `¿Alguna duda con el plan o el pago? Escríbeme por aquí 😊`,
     `— Stiv, Aprender-Aleman.de`,
@@ -464,6 +470,7 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
       ctaUrl,
       packName,
       bonoFin: (() => { const b = bonoAccionRapida(lead.trial_attended_at); return b.vivo ? b.texto : null; })(),
+      sinClub: ctx.packId === "kids",
     });
 
     emailOk = emailRes.ok;
@@ -534,6 +541,68 @@ export function buildCloserOfferWaText(v: {
 }
 
 /**
+ * Enlace del Plan Club (Gelfis 2026-12-12): WhatsApp + email desde la
+ * academia, con copy propio. Sin bono (no hay profe ni clases que grabar)
+ * y sin recordatorio +24 h.
+ */
+async function sendPlanClubOfferMessages(
+  sb: ReturnType<typeof supabaseAdmin>,
+  leadId: string,
+  lead: { name: string | null; whatsapp_normalized: string | null; email: string | null },
+  closerName?: string,
+): Promise<{ waOk: boolean; emailOk: boolean; reason?: string }> {
+  const firstName = (lead.name || "").split(/\s+/)[0] || "";
+  const closer = (closerName ?? "").trim().split(/\s+/)[0] || "";
+  let waOk = false, emailOk = false, waReason: string | undefined;
+
+  if (lead.whatsapp_normalized) {
+    const text = buildPlanClubWaText({ firstName, closer });
+    const res = await sendWhatsappText(lead.whatsapp_normalized, text, {
+      kind: "trial_inscription_initial", channel: "setter", leadId,
+    });
+    waOk = res.ok;
+    waReason = res.ok ? undefined : res.reason;
+    await sb.from("lead_timeline").insert({
+      lead_id: leadId,
+      type: res.ok ? "system_message_sent" : "send_failed",
+      author: "gelfis",
+      content: res.ok
+        ? `💬 Enlace del Plan Club enviado por WhatsApp a ${lead.whatsapp_normalized}`
+        : `💬 Falló el WhatsApp del enlace del Plan Club: ${res.reason}`,
+      metadata: { kind: "post_trial_followup", channel: "whatsapp", category: "plan_club", reason: res.ok ? undefined : res.reason },
+    });
+    if (!res.ok && isCapFailure(res.reason)) {
+      await stashPendingManualWa({
+        sb, leadId, phone: lead.whatsapp_normalized, text,
+        kind: "trial_inscription_initial", reason: res.reason ?? "unknown",
+      }).catch(() => {});
+    }
+  }
+
+  if (lead.email) {
+    const emailRes = await sendTrialAttendedFollowupEmail(lead.email, {
+      leadName: firstName || lead.name || "",
+      language: "es",
+      ctaUrl: PLAN_CLUB.url,
+      planClub: true,
+      ...(closerName !== undefined ? { closerName: closer } : {}),
+    });
+    emailOk = emailRes.ok;
+    await sb.from("lead_timeline").insert({
+      lead_id: leadId,
+      type: emailRes.ok ? "system_message_sent" : "send_failed",
+      author: "gelfis",
+      content: emailRes.ok
+        ? `📧 Enlace del Plan Club enviado por email a ${lead.email}`
+        : `📧 Falló el email del enlace del Plan Club: ${emailRes.error ?? "unknown"}`,
+      metadata: { kind: "post_trial_followup", channel: "email", category: "plan_club" },
+    });
+  }
+
+  return { waOk, emailOk, reason: waReason ?? (lead.whatsapp_normalized ? undefined : "no_whatsapp_on_lead") };
+}
+
+/**
  * Enlace de inscripción pedido por un closer (Gelfis 2026-12-08). Sale
  * desde el número oficial de la academia, no desde el móvil del closer:
  * los leads desconfiaban de un enlace de pago llegado de un número
@@ -585,6 +654,7 @@ async function sendCloserOfferMessages(
       bonoFin: bono.vivo ? bono.texto : null,
       closerName: closer,
       planLines: ctx.planLines ?? [],
+      sinClub: ctx.packId === "kids",
     });
     emailOk = emailRes.ok;
     await sb.from("lead_timeline").insert({
