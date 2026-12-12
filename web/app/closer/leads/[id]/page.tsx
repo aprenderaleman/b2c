@@ -8,6 +8,7 @@ import { getLastContacts, fmtLastContact } from "@/lib/contacts";
 import { LeadContactsHistory } from "@/components/contacts/LeadContactsHistory";
 import { GuionLlamada } from "@/components/closer/GuionLlamada";
 import { auth } from "@/lib/auth";
+import { getGuionTexto } from "@/lib/closer-guion-store";
 import { canWorkLead, closerFirstNames, HOLD_MS, HOLD_DAYS } from "@/lib/closer-alias";
 
 export const metadata = { title: "Lead · Closer" };
@@ -145,6 +146,7 @@ export default async function CloserLeadPage({
   // Guion de llamada (v1): por ahora solo lo ve el admin que hace de closer.
   const realRole = ((await auth())?.user as { role?: string } | undefined)?.role;
   const verGuion = realRole === "admin" || realRole === "superadmin";
+  const guion = verGuion ? (await getGuionTexto()).texto : "";
 
   // Plan recomendado (CRM Closer F3, decisión D de Gelfis): la última
   // oferta enviada por el PROFE si existe; el funnel queda de respaldo
@@ -183,7 +185,7 @@ export default async function CloserLeadPage({
         <span className="text-white/55">
           Último contacto: <strong className="text-white/90">{fmtLastContact(lastContact)}</strong>
         </span>
-        {verGuion && <GuionLlamada leadNombre={lead.name as string | null} profe={teacherName} />}
+        {verGuion && <GuionLlamada texto={guion} puedeEditar leadNombre={lead.name as string | null} profe={teacherName} />}
       </div>
       <CloserLeadDetail
         lead={lead}

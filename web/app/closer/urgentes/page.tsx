@@ -6,6 +6,7 @@ import { LEAD_STATUS_LABEL } from "@/lib/setter-search";
 import { CloserUrgentesTabs } from "@/components/closer/CloserUrgentesTabs";
 import { GuionLlamada } from "@/components/closer/GuionLlamada";
 import { auth } from "@/lib/auth";
+import { getGuionTexto } from "@/lib/closer-guion-store";
 
 export const metadata = { title: "Mis Leads · Closer" };
 export const dynamic = "force-dynamic";
@@ -27,6 +28,7 @@ export default async function CloserUrgentesPage({
   // Guion de llamada (v1): por ahora solo lo ve el admin que hace de closer.
   const realRole = ((await auth())?.user as { role?: string } | undefined)?.role;
   const verGuion = realRole === "admin" || realRole === "superadmin";
+  const guion = verGuion ? (await getGuionTexto()).texto : "";
 
   const { q } = await searchParams;
   const query = (q ?? "").trim();
@@ -41,7 +43,7 @@ export default async function CloserUrgentesPage({
       <header>
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-50">Mis Leads</h1>
-          {verGuion && <GuionLlamada />}
+          {verGuion && <GuionLlamada texto={guion} puedeEditar />}
         </div>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
           {total === 0
