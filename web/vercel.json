@@ -211,6 +211,10 @@
       "schedule": "5,35 * * * *"
     },
     {
+      "path": "/api/cron/reactivacion-mensual",
+      "schedule": "7,37 * 1-7 * *"
+    },
+    {
       "path": "/api/cron/wa-warmup-ramp",
       "schedule": "15 23 * * *"
     },

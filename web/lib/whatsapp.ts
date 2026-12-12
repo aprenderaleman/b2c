@@ -131,6 +131,8 @@ const ALLOWED_WA_KINDS = new Set([
   "trial_reactiv_48h",
   // Enlace de inscripción pedido por el closer, sale desde el número de la academia (Gelfis 2026-12-08)
   "trial_inscription_closer",
+  // Mensaje mensual (primer lun/mar/mié) a asistidos de 30 días sin inscribirse (Gelfis 2026-12-12)
+  "reactiv_mensual",
   // trial_reminder_2h volvió al whitelist 2026-11-15 (el cron sigue activo)
   "trial_reminder_2h",
   // ACKs a respuestas del lead al T+0 (CONFIRMO/CAMBIAR/CANCELAR)
