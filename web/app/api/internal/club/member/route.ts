@@ -5,6 +5,8 @@ import { createStudent } from "@/lib/students";
 import { sendWelcomeStudentEmail } from "@/lib/email/send";
 import { sendClubWelcomeChat } from "@/lib/welcome-chat";
 import { createAdminNotification } from "@/lib/admin-notifications";
+import { registerBonoPlanClub } from "@/lib/commission-engine";
+import { cancelPendingFollowups } from "@/lib/post-trial-followups";
 
 /**
  * POST /api/internal/club/member — alta/baja automática en el Club de
@@ -54,6 +56,42 @@ async function findUser(email: string): Promise<{ user: UserRow; student: Studen
   const u = data as UserRow;
   const st = Array.isArray(u.students) ? u.students[0] ?? null : u.students;
   return { user: u, student: st };
+}
+
+/**
+ * ¿Quién vendió este Plan Club? Se busca el lead por email y la última
+ * oferta "plan_club" que le envió un PROFE (últimos 60 días). Si la envió
+ * un closer o el estudiante llegó solo, no hay bono. También corta los
+ * recordatorios pendientes del lead: ya pagó.
+ */
+async function attributePlanClubSale(email: string, studentId: string, fullName: string): Promise<{ bonoCents: number } | null> {
+  const sb = supabaseAdmin();
+  const { data: leads } = await sb.from("leads").select("id, meta").ilike("email", email).order("created_at", { ascending: false }).limit(5);
+  const since = new Date(Date.now() - 60 * 24 * 3600_000).toISOString();
+  for (const l of (leads ?? []) as Array<{ id: string; meta: Record<string, unknown> | null }>) {
+    const { data: tl } = await sb.from("lead_timeline").select("metadata, timestamp")
+      .eq("lead_id", l.id).gte("timestamp", since)
+      .contains("metadata", { kind: "offer_sent", category: "plan_club" })
+      .order("timestamp", { ascending: false }).limit(1);
+    const row = (tl ?? [])[0] as { metadata: { teacher_id?: string | null } } | undefined;
+    if (!row) continue;
+
+    await cancelPendingFollowups(l.id, "plan_club_paid").catch(() => 0);
+    const meta = { ...(l.meta ?? {}) } as Record<string, unknown>;
+    delete meta.awaiting_payment_confirmation_since;
+    await sb.from("leads").update({ meta }).eq("id", l.id);
+    await sb.from("students").update({ lead_id: l.id }).eq("id", studentId);
+
+    const teacherId = row.metadata?.teacher_id ?? null;
+    const bonoCents = teacherId ? await registerBonoPlanClub({ teacherId, studentId, studentName: fullName }) : 0;
+    await sb.from("lead_timeline").insert({
+      lead_id: l.id, type: "agent_note", author: "system",
+      content: `🗣️ Pagó el Plan Club (145 €/mes) y ya tiene cuenta en la plataforma${bonoCents ? ` · bono de ${bonoCents / 100} € para el profe que envió el enlace` : ""}`,
+      metadata: { kind: "plan_club_paid", student_id: studentId, teacher_id: teacherId, bono_cents: bonoCents },
+    });
+    return { bonoCents };
+  }
+  return null;
 }
 
 export async function POST(req: NextRequest) {
@@ -157,5 +195,9 @@ export async function POST(req: NextRequest) {
     action_url: "/admin/estudiantes", dedupeHours: false,
   }).catch(() => null);
 
-  return NextResponse.json({ ok: true, result: "created", email_sent: mail.ok });
+  // Bono único de 30 € al profe que le envió el enlace del Plan Club.
+  const venta = await attributePlanClubSale(email, created.studentId, fullName)
+    .catch(e => { console.error("[internal/club/member] bono failed:", e); return null; });
+
+  return NextResponse.json({ ok: true, result: "created", email_sent: mail.ok, bono_cents: venta?.bonoCents ?? 0 });
 }

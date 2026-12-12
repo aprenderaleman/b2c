@@ -25,6 +25,7 @@ export async function GET() {
     .select("id", { count: "exact", head: true })
     .eq("usuario_id", actor.id)
     .eq("tipo", "bono_cierre")
+    .neq("escenario", "bono_cierre:plan_club")
     .eq("mes", mes);
 
   const salesCount = count ?? 0;

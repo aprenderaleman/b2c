@@ -1,3 +1,4 @@
+import { PLAN_CLUB_BONO_CENTS, PLAN_CLUB_BONO_KEY } from "./plan-club";
 import { supabaseAdmin } from "./supabase";
 import { isCatalogActive, getActiveCatalog, getBonoCents as catalogBonoCents, getEffectiveBonusLadder } from "./catalog";
 import { getTeacherCommission } from "./teacher-commission";
@@ -149,6 +150,8 @@ export async function registerBonoCierre(opts: {
       .select("id", { count: "exact", head: true })
       .eq("usuario_id", teacherUserId)
       .eq("tipo", "bono_cierre")
+      // El bono del Plan Club no cuenta como venta para la escalera.
+      .neq("escenario", `bono_cierre:${PLAN_CLUB_BONO_KEY}`)
       .eq("mes", mes);
     const salesThisMonth = (count ?? 0) + 1;
     if (salesThisMonth >= ladder.threshold && Number(ladder.multiplier) > 1) {
@@ -196,6 +199,43 @@ export async function registerBonoCierre(opts: {
 
   console.log(`[commission-engine] bono_cierre ${bonoCents}¢ for teacher ${opts.teacherId} (student: ${opts.studentName})`);
   return bonoCents;
+}
+
+/**
+ * Bono único por vender el Plan Club (30 €). Una sola vez por estudiante
+ * (clave idempotente por estudiante, no por pago), sin escalera.
+ */
+export async function registerBonoPlanClub(opts: {
+  teacherId: string; studentId: string; studentName: string;
+}): Promise<number> {
+  const sb = supabaseAdmin();
+  const { data: teacher } = await sb.from("teachers").select("user_id").eq("id", opts.teacherId).maybeSingle();
+  if (!teacher) return 0;
+  const teacherUserId = (teacher as { user_id: string }).user_id;
+  const mes = new Date().toISOString().slice(0, 7) + "-01";
+  const { error } = await sb.from("comisiones").insert({
+    student_id: opts.studentId,
+    usuario_id: teacherUserId,
+    rol: "teacher",
+    tipo: "bono_cierre",
+    monto_cents: PLAN_CLUB_BONO_CENTS,
+    stripe_payment_intent_id: `bono_plan_club_${opts.studentId}`,
+    base_amount_cents: 0,
+    comision_pct: 0,
+    escenario: `bono_cierre:${PLAN_CLUB_BONO_KEY}`,
+    mes,
+    pagado: false,
+  });
+  if (error) {
+    if (error.code !== "23505") console.error("[commission-engine] bono plan club insert failed:", error);
+    return 0;
+  }
+  const { error: rpcErr } = await sb.rpc("recompute_teacher_month", {
+    p_teacher_id: opts.teacherId, p_any_date_in_month: new Date().toISOString(),
+  });
+  if (rpcErr) console.error("[commission-engine] bono plan club recompute failed:", rpcErr);
+  console.log(`[commission-engine] bono plan club ${PLAN_CLUB_BONO_CENTS}¢ for teacher ${opts.teacherId} (student: ${opts.studentName})`);
+  return PLAN_CLUB_BONO_CENTS;
 }
 
 export function isInCommissionWindow(commissionWindowEnd: string | null): boolean {

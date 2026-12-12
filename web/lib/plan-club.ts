@@ -12,6 +12,14 @@ export const PLAN_CLUB = {
   url: "https://buy.stripe.com/6oU8wI0aN4Dqegn9Xh0co1v",
 } as const;
 
+/**
+ * Bono para el profe que vende el Plan Club (Gelfis 2026-12-12): 30 €,
+ * una sola vez, con el primer mes cobrado. Sin comisión mensual, no se
+ * duplica con la escalera ni cuenta como venta para alcanzarla.
+ */
+export const PLAN_CLUB_BONO_CENTS = 3000;
+export const PLAN_CLUB_BONO_KEY = "plan_club";
+
 /** Detalle del plan, una línea por dato (WhatsApp y email). */
 export const PLAN_CLUB_LINES: string[] = [
   "🗣️ Club de conversación: una clase grupal cada sábado a las 16:00 (hora de Berlín)",

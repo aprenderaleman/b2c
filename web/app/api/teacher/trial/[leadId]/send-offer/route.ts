@@ -105,6 +105,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     if (!lRow) return NextResponse.json({ error: "lead_not_found" }, { status: 404 });
     const lead = lRow as { name: string | null; whatsapp_normalized: string | null; email: string | null; meta: unknown; trial_attended_at: string | null };
 
+    let cTeacherId: string | null = null;
+    if (!cCloserId) {
+      const { data: tRow } = await sbC.from("teachers").select("id").eq("user_id", user.id).maybeSingle();
+      cTeacherId = (tRow as { id: string } | null)?.id ?? null;
+    }
     let closerName: string | undefined;
     if (cCloserId) {
       const { data: cu } = await sbC.from("users").select("full_name").eq("id", cCloserId).maybeSingle();
@@ -146,7 +151,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
       type: "agent_note",
       author: "system",
       content: `🗣️ Oferta ${PLAN_CLUB.name} enviada: ${PLAN_CLUB.priceMonth} €/mes · Club, SCHULE y HANS, sin clases privadas ni garantía${sent.ok ? " · WhatsApp y email programados (salen en unos minutos)" : ` · ⚠️ NO programado (${sent.reason ?? "error"})`}`,
-      metadata: { kind: "offer_sent", category: "plan_club", url: PLAN_CLUB.url, closer_id: cCloserId, ok: sent.ok },
+      metadata: { kind: "offer_sent", category: "plan_club", url: PLAN_CLUB.url, teacher_id: cTeacherId, closer_id: cCloserId, ok: sent.ok },
     });
 
     if (cCloserId) {

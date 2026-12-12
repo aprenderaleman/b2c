@@ -514,7 +514,7 @@ export async function buildTeacherInvoicePdf(args: {
     y0 += 20;
 
     const ritmoLabel: Record<string, string> = {
-      viajero: "Viajero", estandar: "Estándar", intensivo: "Intensivo", vip_express: "VIP Express", pago_unico: "pago único",
+      viajero: "Viajero", estandar: "Estándar", intensivo: "Intensivo", vip_express: "VIP Express", pago_unico: "pago único", plan_club: "Plan Club",
     };
     const comLabel = (tipo: string, escenario?: string): string => {
       if (tipo === "bono_cierre") {
