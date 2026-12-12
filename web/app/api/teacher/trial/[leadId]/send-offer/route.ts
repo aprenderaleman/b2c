@@ -230,6 +230,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
 
   if (category === "subscription") {
     if (!ritmoId || !goalId) return NextResponse.json({ error: "missing_ritmo_or_goal" }, { status: 400 });
+    // VIP Express retirado de la venta (Gelfis 2026-12-12).
+    if (ritmoId === "vip_express") return NextResponse.json({ error: "plan_retirado" }, { status: 400 });
     const r = catRitmos.find(x => x.id === ritmoId);
     const g = r?.goals.find(x => x.id === goalId);
     if (!r || !g) return NextResponse.json({ error: "invalid_plan" }, { status: 400 });

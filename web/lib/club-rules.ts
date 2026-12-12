@@ -83,6 +83,17 @@ export function clubClassesForMonths(months: number | null | undefined): number 
   return Math.round(months) * CLUB_CLASSES_PER_MONTH;
 }
 
+/**
+ * Clases del Club que incluye un plan: número FIJO por plan, calculado con
+ * el ritmo Estándar (8 privadas/mes), sin importar el ritmo del alumno
+ * (Gelfis 2026-12-12): 32 → 16, 48 → 24, 92 → 48. Igual que en la landing.
+ */
+export const CLUB_REFERENCE_PER_MONTH = 8;
+export function clubClassesForPlan(individuales: number | null | undefined): number {
+  if (!individuales || individuales <= 0 || !Number.isFinite(individuales)) return 0;
+  return Math.ceil(individuales / CLUB_REFERENCE_PER_MONTH) * CLUB_CLASSES_PER_MONTH;
+}
+
 /** Meses de un plan: clases individuales / clases al mes (redondeo arriba). */
 export function planMonths(individuales: number | null | undefined, porMes: number | null | undefined): number | null {
   if (!individuales || !porMes || individuales <= 0 || porMes <= 0) return null;
@@ -91,15 +102,14 @@ export function planMonths(individuales: number | null | undefined, porMes: numb
 
 /**
  * Texto del plan con el Club incluido, para la pantalla de pago:
- * "8 clases individuales/mes + Club de conversación los sábados ·
- *  140 clases en total (92 individuales + 48 grupales)".
- * null si no hay datos para calcular los meses.
+ * "8 clases privadas/mes + Club de conversación los sábados ·
+ *  140 clases en total (92 privadas + 48 del Club)".
+ * null si faltan datos.
  */
 export function planWithClubText(individuales: number | null | undefined, porMes: number | null | undefined): string | null {
-  const months = planMonths(individuales, porMes);
-  if (!months || !individuales || !porMes) return null;
-  const grupales = clubClassesForMonths(months);
-  return `${porMes} clases individuales/mes + Club de conversación los sábados · ${individuales + grupales} clases en total (${individuales} individuales + ${grupales} grupales)`;
+  if (!individuales || !porMes || individuales <= 0 || porMes <= 0) return null;
+  const grupales = clubClassesForPlan(individuales);
+  return `${porMes} clases privadas/mes + Club de conversación los sábados · ${individuales + grupales} clases en total (${individuales} privadas + ${grupales} del Club)`;
 }
 
 export function canReleaseClub(now: Date, startIso: string): boolean {

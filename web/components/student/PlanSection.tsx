@@ -1,6 +1,6 @@
 import { CalendarSyncButton } from "@/components/calendar/CalendarSyncButton";
 import { planRoute, ritmoLabelEs, type getStudentByUserId } from "@/lib/academy";
-import { clubClassesForMonths, planMonths } from "@/lib/club-rules";
+import { clubClassesForPlan } from "@/lib/club-rules";
 
 /**
  * Tarjeta "Tu plan" del estudiante: nivel → meta, ritmo, completadas /
@@ -25,7 +25,7 @@ export function PlanSection({ student, icalUrl, club }: {
   // hizo. Se suman a las individuales como "clases totales" (Gelfis
   // 2026-12-09); nunca alargan el plan.
   const grupales = club
-    ? club.usadas + clubClassesForMonths(planMonths(remaining, student.classes_per_month))
+    ? clubClassesForPlan(total)
     : 0;
 
   return (
@@ -73,11 +73,11 @@ export function PlanSection({ student, icalUrl, club }: {
             <div className="mt-3 rounded-2xl border border-brand-200 dark:border-brand-500/30 bg-brand-50/60 dark:bg-brand-500/10 p-3 text-sm text-slate-700 dark:text-slate-200">
               <div className="font-semibold text-slate-900 dark:text-slate-50">
                 {grupales > 0
-                  ? <>Clases totales: <span className="tabular-nums">{total + grupales}</span> ({total} individuales + {grupales} grupales)</>
+                  ? <>Clases totales: <span className="tabular-nums">{total + grupales}</span> ({total} privadas + {grupales} del Club)</>
                   : <>Club de conversación de los sábados incluido</>}
               </div>
               <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                Las grupales son el Club de conversación de los sábados: una por semana, opcional y aparte de tus clases individuales.
+                El Club de conversación es los sábados: una clase por semana, opcional y aparte de tus clases privadas.
                 {" "}Llevas <strong className="tabular-nums">{club.usadas}</strong>{grupales > 0 ? <> de {grupales}</> : null}.
               </div>
             </div>

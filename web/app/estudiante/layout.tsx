@@ -6,6 +6,7 @@ import { ImminentClassBannerLoader } from "@/components/classes/ImminentClassBan
 import { NAV_BY_ROLE, type NavItem } from "@/lib/nav-items";
 import { getImpersonation } from "@/lib/impersonation";
 import { supabaseAdmin } from "@/lib/supabase";
+import { CLUB_ONLY_HIDDEN_NAV, isClubOnlyUser } from "@/lib/club-only";
 import { AsistenteWidget } from "@/components/asistente/AsistenteWidget";
 import { asistenteLang, asistenteVisible } from "@/lib/asistente/config";
 
@@ -35,6 +36,10 @@ export default async function StudentLayout({ children }: { children: React.Reac
         : [...items, item];
     }
   } catch { /* sin flag no hay entrada — nunca romper el layout */ }
+  // Plan Club: sin clases, apuntes ni certificados en el menú.
+  try {
+    if (await isClubOnlyUser(navUserId)) items = items.filter(i => !CLUB_ONLY_HIDDEN_NAV.has(i.href));
+  } catch { /* nunca romper el layout */ }
 
   const logoutForm = (
     <form action={async () => { "use server"; await signOut({ redirectTo: "/login" }); }}>

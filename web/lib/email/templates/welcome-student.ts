@@ -10,6 +10,8 @@ export type WelcomeStudentVars = {
   subscriptionLabel: string;    // "Paquete de 20 clases" / "Suscripción mensual", rendered already in the caller's language
   subscriptionDetails: string;  // one-line detail, e.g. "20 clases restantes · 400 €"
   language: "es" | "de";
+  /** Plan Club (SCHULE Habla): sin Garantía de Nivel, sin profesor ni clases privadas. */
+  clubOnly?: boolean;
 };
 
 export function renderWelcomeStudent(v: WelcomeStudentVars): RenderedEmail {
@@ -54,7 +56,9 @@ function renderES(v: WelcomeStudentVars): RenderedEmail {
 
     ${primeraSemanaBlock}
 
-    ${p("Tu <strong>Garantía de Nivel por escrito</strong> va adjunta a este correo.")}
+    ${v.clubOnly
+      ? p("Tu plan incluye el <strong>Club de conversación</strong> de los sábados, SCHULE y Hans. En tu inicio verás la próxima clase del Club para confirmar tu asistencia.")
+      : p("Tu <strong>Garantía de Nivel por escrito</strong> va adjunta a este correo.")}
     ${p("¡Bienvenido/a oficialmente! 🇩🇪")}
     ${p(`<em style="color:#64748b;">Gelfis · Aprender-Aleman.de</em>`)}
   `;
@@ -74,7 +78,9 @@ function renderES(v: WelcomeStudentVars): RenderedEmail {
     ``,
     `Entrar a la plataforma → ${loginUrl}`,
     ``,
-    `En tu panel podrás ver tus próximas clases, grabaciones, chat con tu profesor y todo lo que necesites.`,
+    v.clubOnly
+      ? `Tu plan incluye el Club de conversación de los sábados, SCHULE y Hans. En tu inicio verás la próxima clase del Club para confirmar tu asistencia.`
+      : `En tu panel podrás ver tus próximas clases, grabaciones, chat con tu profesor y todo lo que necesites.`,
     ``,
     `¡Bienvenido/a oficialmente! 🇩🇪`,
     `El equipo de Aprender-Aleman.de`,

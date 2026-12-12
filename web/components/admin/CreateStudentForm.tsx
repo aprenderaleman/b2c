@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { COUNTRY_CODES } from "@/lib/phone";
-import { GOAL_CLASSES, GOAL_LABELS, RITMOS, type GoalId, type RitmoId } from "@/lib/trial-packs";
+import { GOAL_CLASSES, GOAL_LABELS, RITMOS, RITMOS_EN_VENTA, type GoalId, type RitmoId } from "@/lib/trial-packs";
 
 const LEVELS = ["A1","A2","B1","B2","C1"] as const;
 const SUB_TYPES = ["package","monthly_subscription","single_classes","combined"] as const;
@@ -115,7 +115,7 @@ export function CreateStudentForm() {
         {subType === "monthly_subscription" && (
           <Field label="Ritmo">
             <select value={ritmo} onChange={e=>setRitmo(e.target.value as RitmoId)} className="input-text">
-              {RITMOS.map(r => <option key={r.id} value={r.id}>{r.name} · {r.classesPerMonth} cl/mes · {r.pricePerMonth} €</option>)}
+              {RITMOS_EN_VENTA.map(r => <option key={r.id} value={r.id}>{r.name} · {r.classesPerMonth} cl/mes · {r.pricePerMonth} €</option>)}
             </select>
           </Field>
         )}

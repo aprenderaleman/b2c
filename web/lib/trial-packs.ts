@@ -121,6 +121,13 @@ export const RITMOS: Ritmo[] = [
   }),
 ];
 
+/**
+ * VIP Express retirado de la venta (Gelfis 2026-12-12). Sigue en RITMOS
+ * solo para leer planes y ofertas antiguas; lo que se OFRECE es esto.
+ */
+export const RITMOS_EN_VENTA: Ritmo[] = RITMOS.filter(r => r.id !== "vip_express");
+export const isRitmoEnVenta = (id: string | null | undefined): boolean => RITMOS_EN_VENTA.some(r => r.id === id);
+
 // ── Pagos únicos por meta ────────────────────────────────────────────
 
 export type OneTimePack = {
@@ -242,7 +249,7 @@ export function recommendPacks(
   goal:     LearningGoal,
 ): [PackId, PackId] {
   if (schedule === "changing") {
-    return ["intensivo", "vip_express"];
+    return ["viajero", "intensivo"];
   }
   if (goal === "one_level") {
     return ["estandar", "a1_a2"];

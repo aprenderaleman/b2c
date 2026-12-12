@@ -24,6 +24,7 @@ import { FirstStepsCard } from "@/components/onboarding/FirstStepsCard";
 import { OnboardingMount } from "@/components/onboarding/OnboardingMount";
 import { getClubForStudent } from "@/lib/club";
 import { ClubSabadoCard } from "@/components/student/ClubSabadoCard";
+import { isClubOnlyStudent } from "@/lib/club-only";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,37 @@ export default async function StudentHome() {
           </p>
         </header>
         <ExternalToolsRow />
+      </main>
+    );
+  }
+
+  // Plan Club: solo Club, SCHULE y Hans. Sin clases, profesor, garantía ni tour de clases.
+  if (await isClubOnlyStudent(student.id)) {
+    const clubOnly = student.active && student.subscription_status === "active"
+      ? await getClubForStudent(student.id).catch(() => null)
+      : null;
+    return (
+      <main className="space-y-6">
+        <header>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50">¡Hola, {firstName}! 🇩🇪</h1>
+          <p className="text-slate-500 dark:text-slate-400 text-sm">
+            Tu plan incluye el Club de conversación, SCHULE y Hans.
+          </p>
+        </header>
+        {clubOnly ? (
+          <ClubSabadoCard club={clubOnly} />
+        ) : (
+          <section className="rounded-3xl border border-brand-200 dark:border-brand-500/30 bg-brand-50/60 dark:bg-brand-500/10 p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-brand-700 dark:text-brand-300">Club de conversación</h2>
+            <p className="mt-2 text-sm text-slate-700 dark:text-slate-200">
+              Todos los sábados a las 16:00 (hora de Berlín). Aquí verás la próxima clase para confirmar tu asistencia.
+            </p>
+          </section>
+        )}
+        <ExternalToolsRow />
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          ¿Dudas? Escríbele a Stiv en <Link href="/estudiante/chats" className="text-brand-700 dark:text-brand-300 hover:underline">Chats</Link>.
+        </p>
       </main>
     );
   }

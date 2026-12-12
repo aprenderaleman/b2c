@@ -17,7 +17,8 @@ const Body = z.object({
     "seguimiento_fecha", "enviar_enlace", "confirmar_pago", "pasar_reactivacion",
   ]),
   preview: z.boolean().optional(),
-  ritmoId: z.enum(["viajero", "estandar", "intensivo", "vip_express"]).optional(),
+  // VIP Express retirado de la venta (Gelfis 2026-12-12).
+  ritmoId: z.enum(["viajero", "estandar", "intensivo"]).optional(),
   goalId: z.string().optional(),
   fecha: z.string().optional(),
   nota: z.string().max(1000).optional(),

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/lib/supabase";
 import { createStudent } from "@/lib/students";
 import { sendWelcomeStudentEmail } from "@/lib/email/send";
+import { sendClubWelcomeChat } from "@/lib/welcome-chat";
+import { createAdminNotification } from "@/lib/admin-notifications";
 
 /**
  * POST /api/internal/club/member — alta/baja automática en el Club de
@@ -139,11 +141,21 @@ export async function POST(req: NextRequest) {
     platformUrl: process.env.PLATFORM_URL ?? "https://b2c.aprender-aleman.de",
     hansUrl: process.env.HANS_URL ?? "https://hans.aprender-aleman.de",
     schuleUrl: process.env.SCHULE_URL ?? "https://schule.aprender-aleman.de",
-    subscriptionLabel: "Plan Habla de SCHULE",
-    subscriptionDetails: "Incluye el Club de conversación de los sábados",
+    subscriptionLabel: "Plan Club",
+    subscriptionDetails: "Club de conversación de los sábados, SCHULE y Hans",
     language: "es",
+    clubOnly: true,
   });
   if (!mail.ok) console.error("[internal/club/member] welcome email failed:", mail.error);
+
+  // Plan Club: sin profesor. Su único chat es con Stiv (cuenta de la academia).
+  await sendClubWelcomeChat(created.userId, fullName).catch(e => console.error("[internal/club/member] welcome chat failed:", e));
+  await createAdminNotification({
+    type: "plan_club_alta", severity: "info",
+    title: "Nuevo estudiante del Plan Club",
+    body: `${fullName} (${email}) entró con el Plan Club (145 €/mes): Club, SCHULE y Hans. Sin clases privadas ni garantía.`,
+    action_url: "/admin/estudiantes", dedupeHours: false,
+  }).catch(() => null);
 
   return NextResponse.json({ ok: true, result: "created", email_sent: mail.ok });
 }

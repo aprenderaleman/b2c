@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CopyMessagePanel } from "./CopyMessagePanel";
-import { RITMOS, ACTION_BUTTONS, type ActionButton } from "@/lib/closer-constants";
+import { RITMOS_EN_VENTA, ACTION_BUTTONS, type ActionButton } from "@/lib/closer-constants";
 import { PaymentLinkModal } from "@/app/profesor/clasedeprueba/PaymentLinkModal";
 import { ManualWaBox } from "./ManualWaBox";
 
@@ -210,7 +210,7 @@ export function Layer2Actions({ leadId, leadName }: Props) {
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {RITMOS.map((r) => (
+            {RITMOS_EN_VENTA.map((r) => (
               <button
                 key={r.id}
                 onClick={() => setSelectedRitmo(r.id)}

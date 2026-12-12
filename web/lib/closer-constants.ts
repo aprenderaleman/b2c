@@ -146,6 +146,9 @@ export const RITMOS: RitmoOption[] = [
   { id: "vip_express", name: "VIP Express", emoji: "\u{1f680}", pricePerMonth: 860 },
 ];
 
+/** VIP Express retirado de la venta (2026-12-12): lo que el closer puede ofrecer. */
+export const RITMOS_EN_VENTA: RitmoOption[] = RITMOS.filter(r => r.id !== "vip_express");
+
 export type ActionButton = {
   action: string;
   label: string;

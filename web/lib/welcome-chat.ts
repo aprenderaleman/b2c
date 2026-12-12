@@ -98,3 +98,26 @@ export async function sendAcademyWelcomeChat(studentId: string): Promise<{ ok: b
   const m = await sendMessage({ chatId, authorId: adminId, content: built.text });
   return m ? { ok: true } : { ok: false, reason: "send_failed" };
 }
+
+/**
+ * Bienvenida de Stiv a un estudiante del Plan Club (sin profesor ni clases
+ * privadas): su único chat es este. Idempotente: no repite si ya hay un
+ * mensaje de la academia en el chat.
+ */
+export async function sendClubWelcomeChat(studentUserId: string, fullName: string): Promise<{ ok: boolean; reason?: string }> {
+  const sb = supabaseAdmin();
+  const { data: admin } = await sb.from("users").select("id").eq("email", ACADEMY_CHAT_EMAIL).maybeSingle();
+  const adminId = (admin as { id: string } | null)?.id;
+  if (!adminId) return { ok: false, reason: "academy_user_not_found" };
+  const chatId = await ensureDirectChat(adminId, studentUserId);
+  const { data: prev } = await sb.from("messages").select("id").eq("chat_id", chatId).eq("author_id", adminId).eq("deleted", false).limit(1);
+  if ((prev ?? []).length > 0) return { ok: true, reason: "already_sent" };
+  const first = fullName.trim().split(/\s+/)[0] || fullName;
+  const text = [
+    `¡Hola ${first}! Soy Stiv, de Aprender-Aleman.de. Bienvenido/a al Plan Club.`,
+    `Tu plan incluye el Club de conversación todos los sábados a las 16:00 (hora de Berlín), SCHULE y Hans. En tu inicio verás la próxima clase del Club: confirma tu asistencia con un botón.`,
+    `Cualquier duda, escríbeme por aquí.`,
+  ].join("\n\n");
+  const m = await sendMessage({ chatId, authorId: adminId, content: text, notifyEmail: false });
+  return m ? { ok: true } : { ok: false, reason: "send_failed" };
+}

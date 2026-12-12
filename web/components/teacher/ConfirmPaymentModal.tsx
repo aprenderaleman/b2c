@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  RITMOS,
+  RITMOS, RITMOS_EN_VENTA,
   ONE_TIME_PACKS,
   KIDS_PACK,
   GOAL_CLASSES,
@@ -236,7 +236,7 @@ export function ConfirmPaymentModal({
                   }}
                   className="input-text"
                 >
-                  {RITMOS.map((r) => (
+                  {RITMOS_EN_VENTA.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.emoji} {r.name} ({r.classesPerMonth} cls/mes — {r.pricePerMonth}€/mes)
                     </option>

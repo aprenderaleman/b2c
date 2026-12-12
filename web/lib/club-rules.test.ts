@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  canJoinClub, canLeaveClub, clubClassesForMonths, clubCutoffIso, clubStartIso, nextClubStarts, planMonths, planWithClubText,
+  canJoinClub, canLeaveClub, clubClassesForMonths, clubClassesForPlan, clubCutoffIso, clubStartIso, nextClubStarts, planMonths, planWithClubText,
 } from "./club-rules";
 
 describe("club-rules", () => {
@@ -49,9 +49,19 @@ describe("club-rules", () => {
     expect(planMonths(null, 8)).toBeNull();
   });
 
+  it("clases del Club fijas por plan", () => {
+    expect(clubClassesForPlan(32)).toBe(16);
+    expect(clubClassesForPlan(48)).toBe(24);
+    expect(clubClassesForPlan(92)).toBe(48);
+    expect(clubClassesForPlan(0)).toBe(0);
+    expect(clubClassesForPlan(null)).toBe(0);
+  });
+
   it("texto del plan con el club para la pantalla de pago", () => {
-    expect(planWithClubText(92, 8)).toBe("8 clases individuales/mes + Club de conversación los sábados · 140 clases en total (92 individuales + 48 grupales)");
-    expect(planWithClubText(32, 6)).toBe("6 clases individuales/mes + Club de conversación los sábados · 56 clases en total (32 individuales + 24 grupales)");
+    expect(planWithClubText(92, 8)).toBe("8 clases privadas/mes + Club de conversación los sábados · 140 clases en total (92 privadas + 48 del Club)");
+    // El Viajero NO suma más: el número es fijo por plan (ritmo Estándar).
+    expect(planWithClubText(32, 6)).toBe("6 clases privadas/mes + Club de conversación los sábados · 48 clases en total (32 privadas + 16 del Club)");
+    expect(planWithClubText(32, 12)).toBe("12 clases privadas/mes + Club de conversación los sábados · 48 clases en total (32 privadas + 16 del Club)");
     expect(planWithClubText(24, null)).toBeNull();
   });
 });
