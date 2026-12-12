@@ -102,6 +102,9 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
 function adminItems(): NavItem[] {
   return [
     { label: "Hoy",                href: "/admin",                icon: "home",          priority: 1 },
+    // Gelfis hace de closer desde su propia cuenta (2026-12-12): cola de
+    // cierre del closer alias (lib/closer-alias.ts).
+    { label: "Mis Leads (cierre)", href: "/closer/urgentes",      icon: "users",         priority: 1.5 },
     { label: "Clases",             href: "/admin/clases",         icon: "calendarDays",  priority: 2 },
     { label: "Clases de prueba",   href: "/admin/clasedeprueba",  icon: "userCheck",     priority: 2.3 },
     { label: "Club del sábado",    href: "/admin/club",           icon: "users",         priority: 2.35 },

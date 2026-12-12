@@ -104,6 +104,22 @@ export async function requireTeacherSession(opts?: { allowCloser?: boolean }) {
     if (imp?.target_role === "closer") {
       return { id: imp.target_id, email: (session.user.email ?? "") as string, role: "closer" };
     }
+    // Admin que trabaja como closer sin "Ver como" (Gelfis 2026-12-12):
+    // si la llamada sale de una pantalla /closer/*, actúa como el closer
+    // alias. Desde /admin o /profesor sigue siendo admin/profe.
+    if (!imp) {
+      let fromCloser = false;
+      try {
+        const { headers } = await import("next/headers");
+        const ref = (await headers()).get("referer") ?? "";
+        fromCloser = new URL(ref).pathname.startsWith("/closer");
+      } catch { fromCloser = false; }
+      if (fromCloser) {
+        const { getAdminCloserAliasId } = await import("./closer-alias");
+        const aliasId = await getAdminCloserAliasId();
+        if (aliasId) return { id: aliasId, email: (session.user.email ?? "") as string, role: "closer" };
+      }
+    }
   }
   return session.user as { id: string; email: string; role: string };
 }

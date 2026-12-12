@@ -101,6 +101,15 @@ export async function requireRoleWithImpersonation(
 
   const canImpersonate = session.user.role === "admin" || session.user.role === "superadmin";
   if (!imp || !canImpersonate || imp.target_role !== expectRole) {
+    // Admin que trabaja como closer sin "Ver como" (Gelfis 2026-12-12):
+    // opera sobre la cartera del closer alias (lib/closer-alias.ts).
+    if (canImpersonate && !imp && expectRole === "closer") {
+      const { getAdminCloserAliasId } = await import("./closer-alias");
+      const aliasId = await getAdminCloserAliasId();
+      if (aliasId) {
+        return { user: { ...session.user, id: aliasId, role: "closer" }, impersonation: null };
+      }
+    }
     return { ...session, impersonation: null };
   }
 

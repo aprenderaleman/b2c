@@ -257,7 +257,7 @@ export async function assignCloserPostTrial(
     type: "status_change",
     author: "system",
     content: motivo === "trial_attended"
-      ? "Closer asignado por rotación (asistió al trial). En espera: la llamada la marca la tarea de las 24h."
+      ? "Closer asignado por rotación (asistió al trial). Llamar hoy mismo."
       : "Closer asignado por rotación (no asistió al trial).",
     metadata: { kind: "closer_auto_assign_post_trial", closer_id: chosenId, motivo },
   });

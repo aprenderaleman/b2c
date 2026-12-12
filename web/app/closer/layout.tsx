@@ -3,6 +3,7 @@ import { AppShell } from "@/components/nav/AppShell";
 import { ImpersonationBanner } from "@/components/nav/ImpersonationBanner";
 import { NAV_BY_ROLE } from "@/lib/nav-items";
 import { getImpersonation } from "@/lib/impersonation";
+import { getAdminCloserAliasId } from "@/lib/closer-alias";
 
 export const metadata = { title: "Closer · Aprender-Aleman.de" };
 
@@ -15,9 +16,22 @@ export default async function CloserLayout({ children }: { children: React.React
   const isAdminImpersonating =
     (role === "admin" || role === "superadmin") && imp?.target_role === "closer";
 
-  if (!session?.user || (!isCloser && !isAdminImpersonating)) {
+  // Admin que trabaja como closer sin "Ver como" (Gelfis 2026-12-12).
+  const isAdminAlias =
+    (role === "admin" || role === "superadmin") && !imp && Boolean(await getAdminCloserAliasId());
+
+  if (!session?.user || (!isCloser && !isAdminImpersonating && !isAdminAlias)) {
     return <>{children}</>;
   }
+
+  // El admin ve el menú del closer sin Chats ni Perfil (usa los suyos) y
+  // con un acceso de vuelta a su panel.
+  const items = isAdminAlias
+    ? [
+        ...NAV_BY_ROLE.closer.filter(it => it.href !== "/closer/chats" && it.href !== "/closer/perfil"),
+        { label: "Volver a Admin", href: "/admin", icon: "home" as const, priority: 9 },
+      ]
+    : NAV_BY_ROLE.closer;
 
   const display = isAdminImpersonating
     ? imp!.target_name
@@ -39,7 +53,7 @@ export default async function CloserLayout({ children }: { children: React.React
         />
       )}
       <AppShell
-        items={NAV_BY_ROLE.closer}
+        items={items}
         role="closer"
         userDisplayName={display}
         impersonated={isAdminImpersonating}

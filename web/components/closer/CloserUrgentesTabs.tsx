@@ -84,7 +84,7 @@ function Row({ item }: { item: CloserUrgenteItem }) {
 
         {item.tramo === "bono" && item.enEspera && (
           <Chip cls="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">
-            ⏳ En espera — llamar a las 24h
+            ⏳ En espera
           </Chip>
         )}
         {(item.tramo === "bono" || item.tramo === "seguimiento") && !item.enEspera && item.bonoRestanteMs !== null && (

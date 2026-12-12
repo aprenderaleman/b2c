@@ -27,7 +27,10 @@ import { getLastContacts, type LastContact } from "./contacts";
  */
 
 export const BONO_MS   = 48 * 3_600_000;
-export const ESPERA_MS = 24 * 3_600_000;
+/** Sin espera (Gelfis 2026-12-12): 25 de 32 ventas se cerraron en los dos
+ * días siguientes a la clase, así que el lead se llama el mismo día. Antes
+ * eran 24 h "en espera". */
+export const ESPERA_MS = 0;
 /** Asistidos más viejos que esto pasan de Post-trial a Antiguos. */
 export const POST_TRIAL_VENTANA_MS = 7 * 24 * 3_600_000;
 
