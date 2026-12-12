@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { authConfig } from "./auth.config";
 import { supabaseAdmin } from "./supabase";
 import { checkRateLimit } from "./rate-limit";
+import { consumeClubSsoToken } from "./club-schule";
 
 // Full config — this file is Node-only (bcrypt + supabase). Do NOT import
 // from middleware.
@@ -135,6 +136,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!rl.ok) throw new RateLimitedSignin();
 
         return verifyCredentials(email, pw);
+      },
+    }),
+    // Acceso directo al aula del Club desde SCHULE (2026-12-12): token de
+    // un solo uso (90 s) emitido por /api/internal/club/sso-link. Solo
+    // abre cuentas de alumnos creados por SCHULE (lib/club-schule.ts).
+    Credentials({
+      id: "club-sso",
+      name: "Club SSO",
+      credentials: { token: { label: "Token", type: "text" } },
+      authorize: async (creds) => {
+        // Token aleatorio de 256 bits, de un solo uso: no hace falta limitador.
+        return consumeClubSsoToken(String(creds?.token ?? ""));
       },
     }),
   ],
