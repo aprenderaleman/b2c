@@ -171,7 +171,6 @@ export const ACTION_BUTTONS: ActionButton[] = [
   { action: "reagendar", label: "Enviar enlace Clase de prueba", icon: "\u{1f4c5}", description: "Link para elegir nuevo horario de trial", isReagendar: true },
   { action: "seguimiento_fecha", label: "Seguimiento", icon: "\u{1f4c6}", description: "Programar seguimiento", needsFecha: true },
   { action: "enviar_enlace", label: "Enviar enlace de inscripcion", icon: "\u{1f4b3}", description: "Enlace de pago (Stripe)", isEnlace: true },
-  { action: "pagina_web", label: "Página web", icon: "\u{1f310}", description: "Inscripciones en la web", isWebLink: true },
 ];
 
 /* ── Task type → template action mapping (for inline message preview) ── */

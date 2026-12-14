@@ -76,7 +76,6 @@ export const CLOSER_COPY_RESCATE_DEFAULT = [
   "La clase de prueba es gratis: 40 minutos en vivo con tu profe, y sales sabiendo tu nivel real y el plan para cumplir tus objetivos con el alemán.",
   "",
   "¿Me avisas por aquí cuando la tengas? 😊",
-  "— {closer}, Aprender-Aleman.de",
 ].join("\n");
 
 /** Meta del lead (enum lead_goal) en lenguaje natural para los copys. */

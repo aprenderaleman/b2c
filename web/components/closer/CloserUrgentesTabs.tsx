@@ -8,6 +8,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { CloserUrgenteItem, CloserUrgentes } from "@/lib/closer-urgentes";
 
 type TabKey = "bono" | "post_trial" | "no_show" | "antiguo" | "seguimiento" | "otro";
@@ -79,12 +80,12 @@ export function CloserUrgentesTabs({ data }: { data: CloserUrgentes }) {
 
 function Row({ item }: { item: CloserUrgenteItem }) {
   return (
-    <li>
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
       <Link
         href={`/closer/leads/${item.leadId}`}
-        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+        className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1"
       >
-        <span className="font-medium text-slate-900 dark:text-slate-100">{item.nombre}</span>
+        <span className="font-medium text-slate-900 dark:text-slate-100 hover:underline">{item.nombre}</span>
 
         {item.llevaNombre && (
           <Chip cls="bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-500/30">
@@ -138,7 +139,92 @@ function Row({ item }: { item: CloserUrgenteItem }) {
           {fmtContacto(item)}
         </span>
       </Link>
+      <QuickActions item={item} />
     </li>
+  );
+}
+
+/**
+ * Acciones rápidas sin entrar a la ficha (Gelfis 2026-12-14): copiar el
+ * número, ver las notas del profe con hover y "No contestó" en un clic.
+ */
+function QuickActions({ item }: { item: CloserUrgenteItem }) {
+  const router = useRouter();
+  const [copied, setCopied] = useState(false);
+  const [estado, setEstado] = useState<"idle" | "saving" | "done" | "error">("idle");
+
+  const copiarNumero = async () => {
+    if (!item.whatsapp) return;
+    try {
+      await navigator.clipboard.writeText(item.whatsapp);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch { /* el número queda visible en la ficha */ }
+  };
+
+  const noContesto = async () => {
+    setEstado("saving");
+    try {
+      const res = await fetch(`/api/closer/leads/${item.leadId}/no-contesto`, { method: "POST" });
+      if (!res.ok) throw new Error(String(res.status));
+      setEstado("done");
+      router.refresh();
+    } catch {
+      setEstado("error");
+    }
+  };
+
+  const btn = "rounded-full border px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-60";
+
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      {item.whatsapp && (
+        <button
+          type="button"
+          onClick={copiarNumero}
+          title={item.whatsapp}
+          className={`${btn} ${copied
+            ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+            : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"}`}
+        >
+          {copied ? "✓ Copiado" : "📋 Número"}
+        </button>
+      )}
+      {item.notasProfe.length > 0 && (
+        <div className="group relative">
+          <button
+            type="button"
+            className={`${btn} border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300`}
+          >
+            📝 Profe
+          </button>
+          <div className="invisible absolute right-0 top-full z-30 mt-1 w-80 max-w-[85vw] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-left shadow-xl opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
+            {item.notasProfe.map((n, i) => (
+              <div key={i} className={i > 0 ? "mt-2 border-t border-slate-100 dark:border-slate-800 pt-2" : ""}>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {n.autor.split(/\s+/)[0]} · {fmtFecha(n.at)}
+                </p>
+                <p className="mt-0.5 whitespace-pre-wrap text-xs text-slate-800 dark:text-slate-200">{n.texto}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {item.tramo !== "otro" && (
+        <button
+          type="button"
+          onClick={noContesto}
+          disabled={estado === "saving" || estado === "done"}
+          className={`${btn} ${estado === "done"
+            ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+            : estado === "error"
+              ? "border-red-300 bg-red-50 text-red-700"
+              : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"}`}
+        >
+          {estado === "saving" ? "…" : estado === "done" ? "✓ Registrado" : estado === "error" ? "Reintentar" : "📵 No contestó"}
+        </button>
+      )}
+    </div>
   );
 }
 

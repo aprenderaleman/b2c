@@ -57,6 +57,9 @@ export type CloserUrgenteItem = {
   /** Otro closer registró la última acción hace menos de HOLD_DAYS días. */
   llevaNombre: string | null;
   llevaAt: string | null;
+  /** Notas del profe sobre el lead, la más reciente primero (hover en la
+   *  lista, Gelfis 2026-12-14). */
+  notasProfe: Array<{ autor: string; texto: string; at: string }>;
 };
 
 export type CloserUrgentes = {
@@ -154,6 +157,25 @@ export async function getCloserUrgentes(closerId: string): Promise<CloserUrgente
 
   const lastContacts = await getLastContacts(rows.map((r) => r.id));
 
+  // Notas del profe (lead_timeline teacher_note) para verlas con hover
+  // desde la lista sin abrir la ficha. Máximo 3 por lead.
+  const notasProfe = new Map<string, Array<{ autor: string; texto: string; at: string }>>();
+  if (rows.length > 0) {
+    const { data: notas } = await sb
+      .from("lead_timeline")
+      .select("lead_id, author, content, timestamp")
+      .eq("type", "teacher_note")
+      .in("lead_id", rows.map((r) => r.id))
+      .order("timestamp", { ascending: false })
+      .limit(2000);
+    for (const n of (notas ?? []) as Array<{ lead_id: string; author: string | null; content: string | null; timestamp: string }>) {
+      if (!n.content?.trim()) continue;
+      const arr = notasProfe.get(n.lead_id) ?? [];
+      if (arr.length < 3) arr.push({ autor: n.author || "Profe", texto: n.content.trim(), at: n.timestamp });
+      notasProfe.set(n.lead_id, arr);
+    }
+  }
+
   const toItem = (r: LeadRow, tramo: CloserUrgenteTramo): CloserUrgenteItem => {
     const attendedMs = r.trial_attended_at ? new Date(r.trial_attended_at).getTime() : null;
     const bonoFin = attendedMs !== null ? attendedMs + BONO_MS : null;
@@ -172,6 +194,7 @@ export async function getCloserUrgentes(closerId: string): Promise<CloserUrgente
       duenoNombre: r.closer_id !== closerId ? (nombres.get(r.closer_id) ?? "otro closer") : null,
       llevaNombre: llevaOtro(r.id) ? (nombres.get(llevaOtro(r.id)!.closerId) ?? "otro closer") : null,
       llevaAt: llevaOtro(r.id)?.at ?? null,
+      notasProfe: notasProfe.get(r.id) ?? [],
     };
   };
 

@@ -1,15 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import type { TareaCloser } from "@/lib/closer-cadence";
-import { MarkSaleModal } from "./MarkSaleModal";
 import { RegistrarModal } from "./RegistrarModal";
 import { Layer2Actions } from "./Layer2Actions";
-import { CloserFollowupMessages, CLOSER_META_LABEL } from "./CloserFollowupMessages";
-import { StatusBadge } from "@/components/admin/StatusBadge";
-import { PriorityBadges, summarizeQualification } from "@/components/admin/PriorityBadge";
-import { SOURCE_META, fmtRelative, fmtTrialDate } from "@/lib/closer-constants";
+import { CloserFollowupMessages } from "./CloserFollowupMessages";
+import { summarizeQualification } from "@/components/admin/PriorityBadge";
+import { fmtTrialDate } from "@/lib/closer-constants";
 
 type Lead = {
   id: string;
@@ -112,24 +110,6 @@ const URGENCY_LABEL: Record<string, string> = {
   just_looking:   "Solo mirando",
 };
 
-const ACCION_STYLE: Record<string, { emoji: string; label: string; cls: string }> = {
-  contactado:    { emoji: "✅", label: "Contactado",   cls: "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300" },
-  no_contesto:   { emoji: "📵", label: "No contestó",  cls: "bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300" },
-  buzon:         { emoji: "📬", label: "Buzón de voz",  cls: "bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300" },
-  reagendado:    { emoji: "🔄", label: "Reagendado",    cls: "bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300" },
-  nota:          { emoji: "📝", label: "Nota",          cls: "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300" },
-  no_interesado: { emoji: "❌", label: "No interesado", cls: "bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300" },
-  venta:         { emoji: "💰", label: "Venta",         cls: "bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300" },
-};
-
-function AccionBadge({ tipo, resultado }: { tipo: string; resultado: string | null }) {
-  const style = ACCION_STYLE[tipo] ?? ACCION_STYLE[resultado ?? ""] ?? { emoji: "·", label: tipo, cls: "bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400" };
-  return (
-    <span className={`rounded-full px-2 py-0.5 font-medium text-xs ${style.cls}`}>
-      {style.emoji} {style.label}
-    </span>
-  );
-}
 
 export function CloserLeadDetail({
   lead,
@@ -144,38 +124,12 @@ export function CloserLeadDetail({
   closerName,
 }: Props) {
   const router = useRouter();
-  const [showSaleModal, setShowSaleModal] = useState(false);
   const [registrarTaskId, setRegistrarTaskId] = useState<string | null | "sin_tarea">(null);
-  const [marcandoSesion, setMarcandoSesion] = useState(false);
+  const [phoneCopied, setPhoneCopied] = useState(false);
   const [instantMeeting, setInstantMeeting] = useState<{
     loading: boolean;
     result: { closerUrl: string; leadUrlFull: string } | null;
   }>({ loading: false, result: null });
-
-  // Resultado de la Sesión de Plan-Alemán → dispara sesion_attended/sesion_absent
-  const marcarSesion = async (resultado: "asistio" | "no_asistio") => {
-    const msg = resultado === "asistio"
-      ? "Marcar como ASISTIÓ a la Sesión de Plan-Alemán.\n\n• Se inicia la cadena de seguimiento automática (primer mensaje en ~2h).\n\n¿Continuar?"
-      : "Marcar como NO ASISTIÓ a la Sesión de Plan-Alemán.\n\n• Se inicia la cadena de rescate (primer mensaje en ~20 min, reagenda hacia /sesion-plan).\n\n¿Continuar?";
-    if (!confirm(msg)) return;
-    setMarcandoSesion(true);
-    try {
-      const res = await fetch(`/api/closer/leads/${lead.id}/sesion-resultado`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ resultado }),
-      });
-      if (!res.ok) {
-        const j = await res.json().catch(() => ({}));
-        throw new Error(j.error ?? `HTTP ${res.status}`);
-      }
-      router.refresh();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Error");
-    } finally {
-      setMarcandoSesion(false);
-    }
-  };
 
   const crearReunionInstantanea = async () => {
     if (!confirm("Crear una reunión instantánea con este lead.\n\nSe generará un enlace que puedes enviarle por WhatsApp.\n\n¿Continuar?")) return;
@@ -203,7 +157,6 @@ export function CloserLeadDetail({
     : null;
 
   const phoneDigits = lead.whatsapp_normalized?.replace(/\D/g, "") ?? "";
-  const sourceMeta = SOURCE_META[lead.landing_intent ?? "(sin landing)"] ?? SOURCE_META["(sin landing)"];
   const attState = lead.trial_attended_at ? "attended"
     : lead.trial_absent_at ? "absent"
     : lead.trial_scheduled_at ? "scheduled" : null;
@@ -224,17 +177,6 @@ export function CloserLeadDetail({
           <div className="min-w-0">
             <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2 flex-wrap">
               {lead.name ?? "Lead"}
-              {leadTipo && (
-                <span
-                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                    leadTipo === "tipo_a"
-                      ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30"
-                      : "bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30"
-                  }`}
-                >
-                  Tipo {leadTipo === "tipo_a" ? "A" : "B"}
-                </span>
-              )}
             </h1>
 
             <div className="mt-1 flex items-center gap-3 text-sm text-slate-600 dark:text-slate-300 flex-wrap">
@@ -257,19 +199,21 @@ export function CloserLeadDetail({
               ) : (
                 <span className="text-slate-400 dark:text-slate-500 italic">sin contacto</span>
               )}
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span>{(lead.language ?? "es").toUpperCase()}</span>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold border ${sourceMeta.sourceCls}`}>
-                {sourceMeta.sourceIcon} {sourceMeta.sourceLabel}
-              </span>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <StatusBadge status={lead.status} />
-              <PriorityBadges flags={{
-                reservaPrioritaria: lead.reserva_prioritaria,
-                priorityDeadline: lead.priority_deadline,
-                depositIntentAt: lead.deposit_intent_at,
-              }} />
+              {lead.whatsapp_normalized && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(lead.whatsapp_normalized!);
+                      setPhoneCopied(true);
+                      setTimeout(() => setPhoneCopied(false), 1500);
+                    } catch { /* el número queda visible */ }
+                  }}
+                  className="rounded-full border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                >
+                  {phoneCopied ? "✓ Copiado" : "📋 Copiar número"}
+                </button>
+              )}
             </div>
 
             {(() => {
@@ -290,14 +234,6 @@ export function CloserLeadDetail({
                 className="text-xs font-semibold rounded-full bg-brand-600 hover:bg-brand-700 text-white px-3.5 py-1.5 transition-colors"
               >
                 Registrar
-              </button>
-            )}
-            {!ventaPendiente && lead.estado_cierre !== "convertido" && lead.estado_cierre !== "perdido" && (
-              <button
-                onClick={() => setShowSaleModal(true)}
-                className="text-xs font-medium rounded-full border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-3 py-1"
-              >
-                Marcar venta
               </button>
             )}
             {ventaPendiente && (
@@ -375,31 +311,16 @@ export function CloserLeadDetail({
       <div className="grid gap-5 lg:grid-cols-3">
         {/* LEFT column (1/3): funnel data + diagnosis + notes */}
         <div className="space-y-5 lg:col-span-1">
-          <Panel title="Datos del funnel">
-            <Kv k="Creado" v={fmtRelative(lead.created_at)} />
-            <Kv k="Landing" v={sourceMeta.label} />
+          <Panel title="Datos del lead">
             {lead.german_level && <Kv k="Nivel de alemán" v={lead.german_level} />}
             {lead.goal && <Kv k="Objetivo" v={GOAL_LABEL[lead.goal] ?? lead.goal} />}
             {lead.urgency && <Kv k="Urgencia" v={URGENCY_LABEL[lead.urgency] ?? lead.urgency} />}
-            {lead.budget && <Kv k="Presupuesto" v={lead.budget} />}
             {lead.email && <Kv k="Email" v={lead.email} />}
-            {(lead.messages_seen_count ?? 0) > 0 && (
-              <Kv k="Mensajes vistos" v={String(lead.messages_seen_count)} />
-            )}
-            {(lead.current_followup_number ?? 0) > 0 && (
-              <Kv k="Seguimiento #" v={String(lead.current_followup_number)} />
-            )}
-            {lead.next_contact_date && (
-              <Kv k="Próximo contacto" v={new Date(lead.next_contact_date).toLocaleString("es-ES")} />
-            )}
             {(activeTrial || lead.trial_scheduled_at) && (
               <Kv
                 k="Clase de prueba"
                 v={activeTrial ? fmtTrialDate(activeTrial.scheduled_at) : fmtTrialDate(lead.trial_scheduled_at as string)}
               />
-            )}
-            {lead.sesion_plan_at && (
-              <Kv k="📋 Sesión de Plan-Alemán" v={fmtTrialDate(lead.sesion_plan_at)} />
             )}
             {teacherName && <Kv k="Profe del trial" v={teacherName} />}
             {attState && (
@@ -412,10 +333,6 @@ export function CloserLeadDetail({
                     : "Pendiente"}
               />
             )}
-            {activeTrial?.short_code && (
-              <Kv k="Enlace clase" v={`/c/${activeTrial.short_code}`} />
-            )}
-            <Kv k="RGPD" v={lead.gdpr_accepted ? `Sí${lead.gdpr_accepted_at ? ` · ${new Date(lead.gdpr_accepted_at).toLocaleDateString("es-ES")}` : ""}` : "No"} />
           </Panel>
 
           {/* Plan recomendado (F3, decisión D): oferta del profe > funnel */}
@@ -472,8 +389,6 @@ export function CloserLeadDetail({
             )}
           </Panel>
 
-          {/* Closer notes */}
-          <InlineNoteInput leadId={lead.id} />
         </div>
 
         {/* RIGHT column (2/3): actions + tasks + timeline */}
@@ -510,68 +425,12 @@ export function CloserLeadDetail({
             </section>
           )}
 
-          {/* All pending tasks */}
-          {pendingTasks.length > 1 && (
-            <Panel title={`Tareas pendientes (${pendingTasks.length})`}>
-              <div className="space-y-2">
-                {pendingTasks.map((t) => (
-                  <div key={t.id} className="flex items-center gap-3 p-2 rounded-xl border border-slate-100 dark:border-slate-800 text-sm">
-                    <span className="text-xs font-bold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-500/10 rounded-full px-2 py-0.5">
-                      {t.canal}
-                    </span>
-                    <span className="flex-1 text-slate-700 dark:text-slate-300 truncate">{t.plantilla}</span>
-                    <span className="text-xs text-slate-400">
-                      {new Date(t.fecha_programada).toLocaleDateString("es", { day: "numeric", month: "short" })}
-                    </span>
-                    <button
-                      onClick={() => setRegistrarTaskId(t.id)}
-                      className="text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline flex-shrink-0"
-                    >
-                      Registrar
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </Panel>
-          )}
-
-          {/* Resultado de la Sesión de Plan-Alemán — dispara las cadenas de sesión */}
-          {lead.sesion_plan_at && !lead.trial_attended_at && !lead.trial_absent_at &&
-            lead.estado_cierre !== "convertido" && lead.estado_cierre !== "perdido" && (
-            <section className="rounded-3xl bg-amber-50/60 dark:bg-amber-500/5 border border-amber-200 dark:border-amber-500/20 p-4">
-              <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                ¿Cómo fue la Sesión de Plan-Alemán?
-              </p>
-              <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
-                Marca el resultado — inicia la cadena de seguimiento automática y alimenta tu tasa de cierre.
-              </p>
-              <div className="mt-3 flex gap-2 flex-wrap">
-                <button
-                  onClick={() => marcarSesion("asistio")}
-                  disabled={marcandoSesion}
-                  className="text-xs font-semibold rounded-full border border-emerald-300 dark:border-emerald-500/40 bg-emerald-100 dark:bg-emerald-500/15 px-3.5 py-1.5 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-200 dark:hover:bg-emerald-500/25 disabled:opacity-50"
-                >
-                  {marcandoSesion ? "..." : "✓ Asistió"}
-                </button>
-                <button
-                  onClick={() => marcarSesion("no_asistio")}
-                  disabled={marcandoSesion}
-                  className="text-xs font-semibold rounded-full border border-red-300 dark:border-red-500/40 bg-red-100 dark:bg-red-500/15 px-3.5 py-1.5 text-red-800 dark:text-red-200 hover:bg-red-200 dark:hover:bg-red-500/25 disabled:opacity-50"
-                >
-                  {marcandoSesion ? "..." : "✗ No asistió"}
-                </button>
-              </div>
-            </section>
-          )}
-
           {/* Mensajes de seguimiento del closer */}
           {lead.estado_cierre !== "convertido" && lead.estado_cierre !== "perdido" && (
             <CloserFollowupMessages
               leadFirstName={(lead.name ?? "").trim().split(/\s+/)[0] || ""}
               whatsapp={lead.whatsapp_normalized}
               estado={lead.trial_attended_at ? "asistio" : lead.trial_absent_at ? "no_asistio" : "pendiente"}
-              metaLabel={CLOSER_META_LABEL[lead.goal ?? ""] ?? "tu meta con el alemán"}
-              sesionAt={lead.sesion_plan_at ?? null}
               closerFirstName={closerName ?? undefined}
               trialAttendedAt={lead.trial_attended_at ?? null}
             />
@@ -585,39 +444,11 @@ export function CloserLeadDetail({
             />
           )}
 
-          {/* Action history */}
-          {acciones && acciones.length > 0 && (
-            <Panel title={`Mi historial (${acciones.length})`}>
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-                {acciones.map((a) => (
-                  <li key={a.id} className="py-2">
-                    <div className="flex items-center gap-2 text-xs">
-                      <AccionBadge tipo={a.tipo} resultado={a.resultado} />
-                      <span className="ml-auto text-slate-400 dark:text-slate-500">
-                        {new Date(a.created_at).toLocaleString("es-ES")}
-                      </span>
-                    </div>
-                    {a.contenido && (
-                      <div className="mt-1 text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
-                        {a.contenido}
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          )}
 
         </div>
       </div>
 
       {/* Modals */}
-      {showSaleModal && (
-        <MarkSaleModal
-          leadId={lead.id}
-          onClose={() => setShowSaleModal(false)}
-        />
-      )}
 
       {registrarTaskId && (
         <RegistrarModal
@@ -625,7 +456,6 @@ export function CloserLeadDetail({
           leadName={lead.name ?? "Lead"}
           taskId={registrarTaskId === "sin_tarea" ? null : registrarTaskId}
           onClose={() => setRegistrarTaskId(null)}
-          onVenta={() => { setRegistrarTaskId(null); setShowSaleModal(true); }}
         />
       )}
     </>
@@ -701,54 +531,6 @@ function Kv({ k, v }: { k: string; v: string }) {
       <span className="text-slate-500 dark:text-slate-400">{k}</span>
       <span className="text-slate-900 dark:text-slate-100 text-right break-all">{v}</span>
     </div>
-  );
-}
-
-function InlineNoteInput({ leadId }: { leadId: string }) {
-  const router = useRouter();
-  const [note, setNote] = useState("");
-  const [saving, startSaving] = useTransition();
-
-  const handleSubmit = () => {
-    if (note.trim().length < 5) return;   // nota obligatoria ≥5 (F1)
-    startSaving(async () => {
-      const res = await fetch(`/api/closer/leads/${leadId}/action`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tipo: "nota", contenido: note.trim() }),
-      });
-      if (res.ok) {
-        setNote("");
-        router.refresh();
-      }
-    });
-  };
-
-  return (
-    <Panel title="Agregar nota">
-      <div className="flex gap-2">
-        <textarea
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Escribe una nota sobre este lead..."
-          rows={2}
-          className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 resize-none focus:outline-none focus:ring-2 focus:ring-brand-500/30"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) handleSubmit();
-          }}
-        />
-        <button
-          onClick={handleSubmit}
-          disabled={note.trim().length < 5 || saving}
-          className="self-end rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 px-4 py-2 text-sm font-medium text-white transition-colors"
-        >
-          {saving ? "..." : "Guardar"}
-        </button>
-      </div>
-      <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
-        Ctrl+Enter para guardar
-      </p>
-    </Panel>
   );
 }
 

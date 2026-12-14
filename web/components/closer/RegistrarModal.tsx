@@ -22,7 +22,8 @@ type Props = {
   /** Tarea a completar; null → registro directo sobre el lead */
   taskId: string | null;
   onClose: () => void;
-  onVenta: () => void;
+  /** Obsoleto: la venta entra sola por Stripe (2026-12-14). */
+  onVenta?: () => void;
 };
 
 type Screen = "resultado" | "contactado" | "detalle" | "no_interesado" | "jugada";
@@ -49,7 +50,7 @@ const MOTIVOS_NO_INTERESADO = [
   { value: "Otro", label: "Otro" },
 ] as const;
 
-export function RegistrarModal({ leadId, leadName, taskId, onClose, onVenta }: Props) {
+export function RegistrarModal({ leadId, leadName, taskId, onClose }: Props) {
   const router = useRouter();
   const [screen, setScreen] = useState<Screen>("resultado");
   const [pending, startTransition] = useTransition();
@@ -142,7 +143,6 @@ export function RegistrarModal({ leadId, leadName, taskId, onClose, onVenta }: P
               <ResultBtn label="No contestó" icon="✗" cls="bg-slate-50 dark:bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-500/30" onClick={() => { setResultadoPendiente("no_contesto"); setScreen("detalle"); }} disabled={pending} />
               <ResultBtn label="Buzón" icon="🎙" cls="bg-slate-50 dark:bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-500/30" onClick={() => { setResultadoPendiente("buzon"); setScreen("detalle"); }} disabled={pending} />
               <ResultBtn label="Reagendó" icon="📅" cls="bg-purple-50 dark:bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-500/30" onClick={() => { setResultadoPendiente("reagendado"); setScreen("detalle"); }} disabled={pending} />
-              <ResultBtn label="VENTA" icon="💰" cls="bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30 col-span-2" onClick={() => { onClose(); onVenta(); }} disabled={pending} />
               <ResultBtn label="No interesado" icon="—" cls="bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-300 border-red-200 dark:border-red-500/30 col-span-2" onClick={() => setScreen("no_interesado")} disabled={pending} />
             </div>
           )}

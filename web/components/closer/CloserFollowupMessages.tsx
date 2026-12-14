@@ -18,10 +18,6 @@ type Props = {
   leadFirstName: string;
   whatsapp: string | null;
   estado: Estado;
-  /** Meta del lead en lenguaje natural, ej. "conseguir un mejor trabajo" */
-  metaLabel: string;
-  /** ISO de la Sesión de Plan-Alemán (para hora/día en el set pendiente) */
-  sesionAt: string | null;
   /** Nombre de pila del closer — firma los mensajes (Gelfis 2026-11-27) */
   closerFirstName?: string;
   /** ISO de la asistencia al trial — calcula el vencimiento del bono */
@@ -40,42 +36,38 @@ export const CLOSER_META_LABEL: Record<string, string> = {
 
 type MsgVars = {
   nombre: string;
-  meta: string;
-  hora: string;
-  dia: string;
   /** Nombre de pila del closer */
   closer: string;
-  /** Firma: "— Iván, Aprender-Aleman.de" */
-  firma: string;
-  /** "el viernes 28 de noviembre a las 15:30" — null si el bono ya venció */
+  /** "el lunes 14 de diciembre a las 18:00 (hora de Berlín)" — null si el bono ya venció */
   vencimiento: string | null;
 };
 
-// Copys estilo Hormozi aprobados por Gelfis el 2026-11-27: urgencia solo
-// donde es verdad (el bono), resultado soñado con SU meta, esfuerzo
-// mínimo y cierres sin presión. Voz de clase de prueba (el flujo del CRM),
-// firmados por el closer. Cambios de copy: editar aquí.
+// Copys revisados por Gelfis el 2026-12-14: cortos, UNA sola pregunta por
+// mensaje, sin firma (el closer ya se presenta) y sin suponer nada del
+// lead — ni su meta, ni su situación, ni su género. Editar aquí.
 function buildMessages(v: MsgVars, estado: Estado) {
   if (estado === "asistio") {
     return [
       {
         id: "a1",
-        label: "Mismo día — gracias + bono",
-        text: v.vencimiento
-          ? `¡Hola ${v.nombre}! Soy ${v.closer}, de Aprender-Aleman.de 😊 Vi que tuviste tu clase de prueba — ¿qué te pareció? Te recuerdo que tu Bono de Acción Rápida está activo hasta ${v.vencimiento}: todas tus clases grabadas, la Serie completa y una clase extra de conversación, gratis al inscribirte. Si tienes cualquier duda con el plan o el pago, escríbeme por aquí y lo resolvemos en un minuto.\n${v.firma}`
-          : `¡Hola ${v.nombre}! Soy ${v.closer}, de Aprender-Aleman.de 😊 Vi que tuviste tu clase de prueba — ¿qué te pareció? Si tienes cualquier duda con el plan o el pago, escríbeme por aquí y lo resolvemos en un minuto.\n${v.firma}`,
+        label: "Primer contacto",
+        text: `¡Hola ${v.nombre}! Soy ${v.closer}, de Aprender-Aleman.de 😊 ¿Cómo te fue en tu clase de prueba?`,
       },
-      {
-        id: "a2",
-        label: "Bono por vencer — urgencia real",
-        text: v.vencimiento
-          ? `${v.nombre}, dato importante: tu bono vence ${v.vencimiento} y no puedo extenderlo. Después de esa hora el plan sigue disponible, pero los regalos (grabaciones + Serie + clase de conversación) ya no entran. Si quieres ${v.meta}, este es el momento con más a tu favor. ¿Te mando el enlace y lo dejamos listo?\n${v.firma}`
-          : `${v.nombre}, tu plan sigue disponible tal como lo armó tu profe. Si quieres ${v.meta}, cuanto antes empieces, antes llegas. ¿Te mando el enlace y lo dejamos listo?\n${v.firma}`,
-      },
+      v.vencimiento
+        ? {
+            id: "a2",
+            label: "Bono activo",
+            text: `${v.nombre}, tu Bono de Acción Rápida sigue activo hasta ${v.vencimiento}. ¿Quieres que te envíe el enlace para inscribirte?`,
+          }
+        : {
+            id: "a2",
+            label: "Retomar",
+            text: `${v.nombre}, ¿te quedó alguna duda después de tu clase de prueba?`,
+          },
       {
         id: "a3",
-        label: "Cierre suave — puerta abierta",
-        text: `${v.nombre}, no te insisto más 😊 Tu plan queda guardado tal como lo armó tu profe. Cuando decidas dar el paso hacia ${v.meta}, me escribes y lo activamos ese mismo día. ¡Éxitos! 🍀\n${v.firma}`,
+        label: "Cierre suave",
+        text: `${v.nombre}, no te escribo más por ahora 😊 Cuando quieras empezar, escríbeme por aquí.`,
       },
     ];
   }
@@ -83,50 +75,36 @@ function buildMessages(v: MsgVars, estado: Estado) {
     return [
       {
         id: "b1",
-        label: "Mismo día — cero reproche, reagendar",
-        text: `¡Hola ${v.nombre}! Soy ${v.closer}, de Aprender-Aleman.de 😊 Vi que no pudiste conectarte a tu clase de prueba — tranquilo, pasa. Tu espacio sigue reservado: dime qué día y hora te van mejor y te la dejo agendada en un minuto.\n${v.firma}`,
+        label: "Primer contacto",
+        text: `¡Hola ${v.nombre}! Soy ${v.closer}, de Aprender-Aleman.de. Vi que no pudiste conectarte a tu clase de prueba. ¿Quieres que te busque otro horario?`,
       },
       {
         id: "b2",
-        label: "Día siguiente — reaviva la meta",
-        text: `${v.nombre}, cuando te apuntaste dijiste que querías ${v.meta} — eso sigue ahí, ¿no? La clase de prueba es gratis, son 40 minutos con un profe en vivo, y sales sabiendo exactamente tu nivel y tu plan. ¿Te busco hueco hoy o mañana?\n${v.firma}`,
+        label: "Segundo intento",
+        text: `${v.nombre}, tu clase de prueba sigue disponible. ¿Qué día te viene mejor?`,
       },
       {
         id: "b3",
         label: "Cierre suave",
-        text: `Última de mi parte, ${v.nombre} 😊 Tu clase queda guardada. Cuando tengas 40 minutos para ${v.meta}, me escribes y te la agendo — sin vueltas. ¡Que vaya bien! 🍀\n${v.firma}`,
+        text: `${v.nombre}, no te escribo más por ahora 😊 Si más adelante quieres tu clase de prueba, escríbeme por aquí.`,
       },
     ];
   }
-  // pendiente (voz de Sesión de Plan — flujo /sesion-plan, sin cambios)
-  return [
-    {
-      id: "c1",
-      label: "Confirmación personal — antes de la sesión",
-      text: `¡Hola ${v.nombre}! Soy tu asesor de Aprender-Aleman.de 😊 Te espero el ${v.dia} a las ${v.hora} (hora de Berlín) en tu Sesión de Plan-Alemán — 25 minutos y sales con tu plan de alemán listo. ¡Nos vemos en la videollamada!`,
-    },
-    {
-      id: "c2",
-      label: "El día de la sesión",
-      text: `¡${v.nombre}! Hoy a las ${v.hora} (Berlín) tenemos tu Sesión de Plan-Alemán 😊 Ten a mano tus dudas — en 25 minutos armamos tu plan con fechas y precio claros.`,
-    },
-  ];
+  return [];
 }
 
-/** Set "No contesta" (Gelfis 2026-11-27): siempre visible bajo el set del estado. */
+/** Set "No contesta": siempre visible bajo el set del estado. */
 function buildNoContestaMessages(v: MsgVars) {
   return [
     {
       id: "n1",
       label: "Tras la llamada perdida",
-      text: `¡Hola ${v.nombre}! Soy ${v.closer}, de Aprender-Aleman.de 😊 Te acabo de llamar por tu clase de prueba — nada de ventas raras: quiero resolver tus dudas y dejarte el plan claro para ${v.meta}. ¿A qué hora te viene bien que te llame? También podemos resolverlo por aquí si lo prefieres.\n${v.firma}`,
+      text: `¡Hola ${v.nombre}! Soy ${v.closer}, de Aprender-Aleman.de. Te acabo de llamar. ¿A qué hora te puedo llamar?`,
     },
     {
       id: "n2",
       label: "Segundo intento",
-      text: v.vencimiento
-        ? `${v.nombre}, te intenté llamar de nuevo 📞 Solo necesito 5 minutos. Ojo: tu Bono de Acción Rápida vence ${v.vencimiento} y me daría pena que lo pierdas por no coincidir. Dime una hora y te llamo puntual — o escríbeme por aquí y lo vemos por chat.\n${v.firma}`
-        : `${v.nombre}, te intenté llamar de nuevo 📞 Solo necesito 5 minutos para dejarte el plan claro, sin compromiso. Dime una hora y te llamo puntual — o escríbeme por aquí y lo vemos por chat.\n${v.firma}`,
+      text: `${v.nombre}, te intenté llamar de nuevo 📞 ¿Prefieres que lo hablemos por aquí?`,
     },
   ];
 }
@@ -134,21 +112,14 @@ function buildNoContestaMessages(v: MsgVars) {
 const TITLE: Record<Estado, string> = {
   asistio:    "Mensajes de seguimiento (asistió)",
   no_asistio: "Mensajes de rescate (no asistió)",
-  pendiente:  "Mensajes de confirmación (sesión pendiente)",
+  pendiente:  "",
 };
 
 const BONO_MS = 48 * 3_600_000;
 
-export function CloserFollowupMessages({ leadFirstName, whatsapp, estado, metaLabel, sesionAt, closerFirstName, trialAttendedAt }: Props) {
+export function CloserFollowupMessages({ leadFirstName, whatsapp, estado, closerFirstName, trialAttendedAt }: Props) {
   const [copied, setCopied] = useState<string | null>(null);
   const waDigits = whatsapp?.replace(/\D/g, "") ?? "";
-
-  const hora = sesionAt
-    ? new Date(sesionAt).toLocaleTimeString("es-ES", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" })
-    : "la hora acordada";
-  const dia = sesionAt
-    ? new Date(sesionAt).toLocaleDateString("es-ES", { timeZone: "Europe/Berlin", weekday: "long", day: "numeric", month: "long" })
-    : "día acordado";
 
   // Vencimiento del bono (asistencia + 48h): solo si sigue vivo.
   const bonoFin = trialAttendedAt ? new Date(trialAttendedAt).getTime() + BONO_MS : null;
@@ -157,20 +128,13 @@ export function CloserFollowupMessages({ leadFirstName, whatsapp, estado, metaLa
     : null;
 
   const closer = (closerFirstName ?? "").trim().split(/\s+/)[0] || "tu asesor";
-  const vars: MsgVars = {
-    nombre: leadFirstName || "¡Hola!",
-    meta: metaLabel,
-    hora,
-    dia,
-    closer,
-    firma: `— ${closer}, Aprender-Aleman.de`,
-    vencimiento,
-  };
+  const vars: MsgVars = { nombre: leadFirstName || "", closer, vencimiento };
+
+  // Lead con clase aún pendiente: no hay seguimiento que enviar.
+  if (estado === "pendiente") return null;
 
   const messages = buildMessages(vars, estado);
-  // "No contesta" siempre disponible bajo el set del estado (salvo en
-  // pendiente, que es del flujo de sesión).
-  const noContesta = estado === "pendiente" ? [] : buildNoContestaMessages(vars);
+  const noContesta = buildNoContestaMessages(vars);
 
   const copy = async (id: string, text: string) => {
     try {
@@ -188,9 +152,7 @@ export function CloserFollowupMessages({ leadFirstName, whatsapp, estado, metaLa
         {TITLE[estado]}
       </h2>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-        Copia el que toque según el momento — o envíalo directo por WhatsApp.
-        Son una base: adapta el mensaje al lead si hace falta (lo que te dijo,
-        su situación, las notas del profe).
+        Copia o envía por WhatsApp. Adáptalo al lead si hace falta.
       </p>
 
       <div className="mt-3 space-y-3">
