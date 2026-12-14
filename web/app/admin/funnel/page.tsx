@@ -157,6 +157,7 @@ const LANDING_META: Record<string, LandingMeta> = {
   "clase-ninos-veronica":   { label: "Niños · Verónica (padres)",   sourceLabel: "Meta Reel",sourceIcon: "👦", sourceCls: SRC_META_ADS  },
   "clase-profe-sina":       { label: "Reel Meta · Sina",            sourceLabel: "Meta Reel",sourceIcon: "🎬", sourceCls: SRC_META_ADS  },
   "clase-profe-constanza":  { label: "Reel Meta · Constanza",            sourceLabel: "Meta Reel",sourceIcon: "🎬", sourceCls: SRC_META_ADS  },
+  "clase-profe-myriam":     { label: "Reel Meta · Myriam",               sourceLabel: "Meta Reel",sourceIcon: "🎬", sourceCls: SRC_META_ADS  },
   "clase-profe-generico":   { label: "Landing /clase-profe (sin profe)",sourceLabel: "Meta Reel",sourceIcon: "🎬", sourceCls: SRC_META_ADS  },
   "agendar-directo":        { label: "Atajo CTA verde",             sourceLabel: "Directo",  sourceIcon: "⚡", sourceCls: SRC_DIRECT    },
   "sesion-plan":            { label: "Sesión de Plan-Alemán (closer)",     sourceLabel: "Sesión",   sourceIcon: "📋", sourceCls: SRC_SESION    },
