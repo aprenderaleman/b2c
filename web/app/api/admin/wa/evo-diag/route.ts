@@ -139,6 +139,12 @@ export async function GET(req: Request) {
     probes.push({ label: "ds_shapeC_delete",      method: "DELETE" as never, path: `/chat/deleteSession/${encodeURIComponent(inst)}`, body: { number: digits } });
     probes.push({ label: "ds_shapeD_message_ds",  method: "POST", path: `/message/deleteSession/${encodeURIComponent(inst)}`, body: { number: digits } });
   }
+  // 2026-12-15: logout limpio de una instancia v2 con la sesión corrupta
+  // (401 al revincular). Solo con instance explícito y nunca en v1.
+  if (mode === "logout" && url.searchParams.get("instance") && version === 2) {
+    probes.push({ label: "logout", method: "DELETE" as never, path: `/instance/logout/${encodeURIComponent(inst)}` });
+    probes.push({ label: "connectionState", method: "GET", path: `/instance/connectionState/${encodeURIComponent(inst)}` });
+  }
   if (mode === "webhook-find") {
     probes.push({ label: "webhook_find", method: "GET", path: `/webhook/find/${encodeURIComponent(inst)}` });
   }
