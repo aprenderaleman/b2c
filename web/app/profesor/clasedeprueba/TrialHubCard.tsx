@@ -44,6 +44,8 @@ export function TrialHubCard({
   const [voiceNoteSent, setVoiceNoteSent] = useState<string | null>(row.voiceNoteSentAt);
   const [togglingVoice, setTogglingVoice] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  // Evita doble/triple clic en "No asistió" (caso Aglaya 2026-12-15).
+  const [absentSending, setAbsentSending] = useState(false);
   const [objectionOpen, setObjectionOpen] = useState(false);
   const [objectionSending, setObjectionSending] = useState<string | null>(null);
 
@@ -406,13 +408,14 @@ export function TrialHubCard({
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!row.leadId) return;
+                      if (!row.leadId || absentSending) return;
                       if (!confirm(
                         "Marcar como NO ASISTIO.\n\n" +
                         "• 3 follow-ups automaticos por WhatsApp.\n" +
                         "• Si responde → se escala.\n\n" +
                         "¿Continuar?"
                       )) return;
+                      setAbsentSending(true);
                       await notesRef.current?.flush();
                       try {
                         const res = await fetch(`/api/teacher/trial/${row.leadId}/absent`, {
@@ -427,11 +430,13 @@ export function TrialHubCard({
                         router.refresh();
                       } catch (err) {
                         alert(err instanceof Error ? err.message : "Error");
+                        setAbsentSending(false);
                       }
                     }}
-                    className="text-xs font-semibold rounded-full border border-amber-300 dark:border-amber-500/40 bg-amber-100 dark:bg-amber-500/15 px-3 py-1.5 text-amber-800 dark:text-amber-200 hover:bg-amber-200 dark:hover:bg-amber-500/25"
+                    disabled={absentSending}
+                    className="disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold rounded-full border border-amber-300 dark:border-amber-500/40 bg-amber-100 dark:bg-amber-500/15 px-3 py-1.5 text-amber-800 dark:text-amber-200 hover:bg-amber-200 dark:hover:bg-amber-500/25"
                   >
-                    ✗ No asistio
+                    {absentSending ? "Marcando…" : "✗ No asistio"}
                   </button>
 
                   {/* Reagendar — abre la ventana de motivo (2026-11-24):

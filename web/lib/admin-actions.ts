@@ -942,15 +942,28 @@ export async function markTrialAbsent(leadId: string): Promise<void> {
     reserva_prioritaria: boolean | null;
   } | null;
 
-  await sb
+  // Idempotencia (caso Aglaya 2026-12-15): la profe pulsó "No asistió"
+  // 4 veces y el lead recibió 4 veces el mismo WhatsApp. El marcado es
+  // atómico: solo la primera llamada en 12 h "gana" (update condicional
+  // con RETURNING); las repeticiones no envían nada ni re-agendan.
+  const nowIso = new Date().toISOString();
+  const windowIso = new Date(Date.now() - 12 * 3600_000).toISOString();
+  const { data: won, error: wonErr } = await sb
     .from("leads")
     .update({
       status: "trial_absent",
       // Fuente de verdad para la métrica de asistencia (migration 063).
-      trial_absent_at: new Date().toISOString(),
+      trial_absent_at: nowIso,
       next_contact_date: null,
     })
-    .eq("id", leadId);
+    .eq("id", leadId)
+    .or(`trial_absent_at.is.null,trial_absent_at.lt.${windowIso}`)
+    .select("id");
+  if (wonErr) throw new Error(`markTrialAbsent: ${wonErr.message}`);
+  if (!won || won.length === 0) {
+    console.info(`[markTrialAbsent] ${leadId} ya marcado como no-show en las últimas 12 h — sin reenvío`);
+    return;
+  }
 
   // CRM Closer F2 (Gelfis 2026-11-25): los no-shows entran por la misma
   // rotación al marcarse la ausencia.
@@ -982,10 +995,15 @@ export async function markTrialAbsent(leadId: string): Promise<void> {
       ``,
       `Si prefieres cancelar, dímelo por aquí y lo gestiono.`,
     ].join("\n");
+    // Segunda red: dedupKey por lead y día (el guard de texto de
+    // sendWhatsappText no ve este mensaje porque el timeline guarda un
+    // resumen, no el cuerpo).
+    const dedupKey = `trial_absent_initial:${leadId}:${nowIso.slice(0, 10)}`;
     const res = await sendWhatsappText(lead.whatsapp_normalized, text, {
       kind: "trial_absent_initial",
       channel: "setter",
       leadId,
+      dedupKey,
     });
     await sb.from("lead_timeline").insert({
       lead_id: leadId,
@@ -994,7 +1012,11 @@ export async function markTrialAbsent(leadId: string): Promise<void> {
       content: res.ok
         ? `💬 Msg "No asistió" enviado a ${lead.whatsapp_normalized}`
         : `💬 Falló Msg "No asistió": ${res.reason}`,
-      metadata: { kind: "trial_absent_initial", channel: "whatsapp", reason: res.ok ? undefined : res.reason },
+      metadata: {
+        kind: "trial_absent_initial", channel: "whatsapp",
+        reason: res.ok ? undefined : res.reason,
+        wa_dedup_key: res.ok ? dedupKey : undefined,
+      },
     });
     if (!res.ok && isCapFailure(res.reason)) {
       await stashPendingManualWa({

@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase";
 import { Resend } from "resend";
 import { startChain } from "@/lib/chain-engine";
-import { assignCloserPostTrial } from "@/lib/closer-actions";
 
 /**
  * GET/POST /api/cron/trial-auto-absent
@@ -118,13 +117,9 @@ async function run(req: Request) {
 
     // Etapa 2 (prioridad): >48h sin acción → AUTO-MARCAR como absent.
     if (hoursPast >= AUTO_ABSENT_HOURS && r.trial_scheduled_at && r.trial_scheduled_at < absentCutoff) {
-      await sb.from("leads").update({
-        trial_absent_at: new Date().toISOString(),
-        status:          "trial_absent",
-      }).eq("id", r.id);
-
-      // CRM Closer F2: el no-show auto-marcado entra por la misma rotación.
-      await assignCloserPostTrial(r.id, "trial_absent").catch(() => {});
+      // 2026-12-15: status + trial_absent_at + rotación del closer los hace
+      // markTrialAbsent de forma atómica; si los marcáramos aquí antes, su
+      // guard de idempotencia se saltaría el WhatsApp.
 
       // Gelfis 2026-11-15: chain4_absent desactivada. Invocamos a
       // markTrialAbsent que maneja Msg1 inmediato + agenda Msg2 +24h
