@@ -28,6 +28,7 @@ export default async function CloserLayout({ children }: { children: React.React
   // con un acceso de vuelta a su panel.
   const items = isAdminAlias
     ? [
+        { label: "Hoy", href: "/closer/hoy", icon: "clock" as const, priority: 0.4 },
         ...NAV_BY_ROLE.closer.filter(it => it.href !== "/closer/chats" && it.href !== "/closer/perfil"),
         { label: "Volver a Admin", href: "/admin", icon: "home" as const, priority: 9 },
       ]
