@@ -207,6 +207,10 @@
       "schedule": "*/10 * * * *"
     },
     {
+      "path": "/api/cron/wa-resend-plan",
+      "schedule": "*/5 6-9 * * *"
+    },
+    {
       "path": "/api/cron/post-trial-48h",
       "schedule": "5,35 * * * *"
     },
