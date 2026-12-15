@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CopyPhone } from "@/components/setter/CopyPhone";
 import { redirect } from "next/navigation";
 import { requireRoleWithImpersonation } from "@/lib/rbac";
 import { searchLeadsForSetter, LEAD_STATUS_LABEL } from "@/lib/setter-search";
@@ -70,9 +71,7 @@ export default async function SetterBuscarPage({
                   <span className="text-xs rounded-full px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                     {LEAD_STATUS_LABEL[r.status] ?? r.status}
                   </span>
-                  {r.phone && (
-                    <span className="text-sm text-slate-500 dark:text-slate-400 font-mono">{r.phone}</span>
-                  )}
+                  {r.phone && <CopyPhone phone={r.phone} />}
                   {r.email && (
                     <span className="text-sm text-slate-500 dark:text-slate-400 truncate max-w-[16rem]">{r.email}</span>
                   )}

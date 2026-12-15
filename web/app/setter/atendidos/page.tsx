@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CopyPhone } from "@/components/setter/CopyPhone";
 import { redirect } from "next/navigation";
 import { requireRoleWithImpersonation } from "@/lib/rbac";
 import { getSetterAtendidos, ESTADO_LABEL, type AtendidoEstado } from "@/lib/setter-atendidos";
@@ -110,9 +111,7 @@ export default async function SetterAtendidosPage({
               <span className={`text-xs rounded-full px-2 py-0.5 font-medium ${ESTADO_BADGE[r.estado]}`}>
                 {ESTADO_LABEL[r.estado]}
               </span>
-              {r.phone && (
-                <span className="text-sm text-slate-500 dark:text-slate-400 font-mono">{r.phone}</span>
-              )}
+              {r.phone && <CopyPhone phone={r.phone} />}
               {r.citaFutura && (
                 <span className="text-xs text-slate-500 dark:text-slate-400">
                   cita: {formatBerlinShort(r.citaFutura)}

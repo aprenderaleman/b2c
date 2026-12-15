@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CopyPhone } from "@/components/setter/CopyPhone";
 import { useState } from "react";
 import type { UrgenteItem } from "@/lib/setter-urgentes";
 import type { SetterQueueItem } from "@/lib/setter-queue";
@@ -202,6 +203,7 @@ export function SetterUrgentesTabs({ hoy, manana, calientes, noShows, snoozedNoS
                   <Link href={`/setter/leads/${it.leadId}`} className="font-medium text-slate-900 dark:text-slate-100 min-w-[8rem] hover:text-brand-600 dark:hover:text-brand-400">
                     {it.lead.name ?? "(sin nombre)"}
                   </Link>
+                  {it.lead.phone && <CopyPhone phone={it.lead.phone} />}
                   <span className="text-xs rounded-full px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                     {it.citaTipo === "trial" ? "Clase de prueba" : "Sesión de plan"}
                   </span>
@@ -258,6 +260,7 @@ export function SetterUrgentesTabs({ hoy, manana, calientes, noShows, snoozedNoS
                   <Link href={`/setter/leads/${it.leadId}`} className="font-medium text-slate-900 dark:text-slate-100 min-w-[8rem] hover:text-brand-600 dark:hover:text-brand-400">
                     {it.lead.name ?? "(sin nombre)"}
                   </Link>
+                  {it.lead.phone && <CopyPhone phone={it.lead.phone} />}
                   <span className="text-xs rounded-full px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                     {it.citaTipo === "trial" ? "Clase de prueba" : "Sesión de plan"}
                     {it.hostName ? ` · ${it.hostName.split(/\s+/)[0]}` : ""}

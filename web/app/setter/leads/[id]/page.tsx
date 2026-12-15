@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CopyPhone } from "@/components/setter/CopyPhone";
 import { notFound, redirect } from "next/navigation";
 import { requireRoleWithImpersonation } from "@/lib/rbac";
 import { supabaseAdmin } from "@/lib/supabase";
@@ -75,7 +76,7 @@ export default async function SetterLeadPage({ params }: { params: Promise<{ id:
           <div className="mt-1 space-y-0.5 text-sm text-slate-600 dark:text-slate-300">
             {phone && (
               <p>
-                📞 <a href={`tel:${phone}`} className="hover:text-brand-600 dark:hover:text-brand-400 font-medium">{phone}</a>
+                <CopyPhone phone={phone} className="font-medium" />
                 {" · "}
                 <a
                   href={`https://wa.me/${phone.replace(/[^\d]/g, "")}`}
