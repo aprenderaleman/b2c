@@ -7,6 +7,7 @@ import { cancelPendingFollowups } from "./post-trial-followups";
 import { runPostConversionFlow, detectScenario } from "./post-conversion-flow";
 import { sendMetaPurchaseCapi } from "./meta-capi-server";
 import { applyReferralReward } from "./referrals";
+import { cuotasDelPlan, programarFinSuscripcion } from "./subscription-end";
 
 type AutoConvertOpts = {
   leadId: string;
@@ -45,6 +46,16 @@ export async function handleFirstPayment(opts: AutoConvertOpts): Promise<void> {
   if (of.accepted_at) {
     console.log("[auto-conversion] oferta already accepted:", opts.ofertaId);
     return;
+  }
+
+  // La suscripción nace sin fin en Stripe: se le pone al recibir la primera
+  // cuota, antes que nada, para que ningún fallo posterior la deje abierta.
+  if (of.tipo_pago === "suscripcion") {
+    await programarFinSuscripcion({
+      subscriptionId: opts.stripeSubscriptionId,
+      cuotas: cuotasDelPlan(of.clases_totales, of.clases_por_mes),
+      account: opts.account,
+    });
   }
 
   const { data: lead } = await sb

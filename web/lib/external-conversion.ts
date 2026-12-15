@@ -3,6 +3,7 @@ import { ConvertBody, convertLeadToStudent, type ConvertInput } from "./lead-con
 import { cancelActiveChain } from "./chain-engine";
 import { normalizeGoalId } from "./student-plan";
 import { GOAL_CLASSES } from "./trial-packs";
+import { cuotasDelPlan, programarFinSuscripcion } from "./subscription-end";
 
 function normalizeGoal(raw: string | null): string | null {
   return normalizeGoalId(raw) ?? raw;
@@ -67,6 +68,14 @@ export async function handleExternalConversion(opts: ExternalConversionOpts): Pr
   const classesRemaining = opts.mode === "subscription"
     ? (opts.classesPerMonth || totalClasses)
     : totalClasses;
+
+  if (opts.mode === "subscription") {
+    await programarFinSuscripcion({
+      subscriptionId: opts.subscriptionId,
+      cuotas: opts.maxInvoices ?? cuotasDelPlan(totalClasses, opts.classesPerMonth),
+      account: "us",
+    });
+  }
 
   const levelFromMeta = (ld.meta as Record<string, unknown> | null)?.nivel as string | undefined;
 
