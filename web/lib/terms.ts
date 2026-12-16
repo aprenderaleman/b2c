@@ -10,7 +10,7 @@
  * constantes — el resto del pipeline (checkout, webhook) las arrastra.
  */
 
-export const TERMS_VERSION   = "condiciones-es-v2.1";
+export const TERMS_VERSION   = "condiciones-es-v2.2";
 export const TERMS_URL       = "https://aprender-aleman.de/condiciones";
 
 /**
@@ -19,10 +19,10 @@ export const TERMS_URL       = "https://aprender-aleman.de/condiciones";
  * desde esta fecha (YYYY-MM-DD): los certificados anteriores prometen que una
  * pausa acordada no la rompe, y el §17.5 exige consentimiento para cambiarlo.
  *
- * null = aún sin activar. Activar A LA VEZ que TERMS_VERSION v2.2, cuando
- * aprender-aleman.de ya muestre el texto nuevo; fecha = día siguiente.
+ * null = sin activar. Activada el 2026-12-16 junto con TERMS_VERSION v2.2, con
+ * el texto ya publicado en aprender-aleman.de; fecha = día siguiente.
  */
-export const PAUSE_CLAUSE_SINCE: string | null = null;
+export const PAUSE_CLAUSE_SINCE: string | null = "2026-12-17";
 
 export function pausaAnulaGarantia(
   fechaInscripcion: Date | string | null | undefined,
