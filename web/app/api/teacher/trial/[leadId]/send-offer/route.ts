@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { buildPagoUrl } from "@/lib/enrollment-checkout";
 import { registerContact, actorFromPanelUser } from "@/lib/contacts";
 import {
-  RITMOS, ONE_TIME_PACKS, KIDS_PACK, GOAL_CLASSES,
+  RITMOS, ONE_TIME_PACKS, KIDS_PACK, GOAL_CLASSES, arranqueNivel, goalLabelFor, oneTimeNameFor,
   type RitmoId, type GoalId, type PlanCategory, type PaymentType,
 } from "@/lib/trial-packs";
 import { isCatalogActive, getActiveCatalog, getCatalogRitmos, getCatalogOneTimePacks, getCatalogKidsPack } from "@/lib/catalog";
@@ -45,8 +45,7 @@ const ONE_TIME_CLASSES = GOAL_CLASSES;
 
 const ESTANDAR_CLASSES_PER_MONTH = 8;
 
-const GOAL_SHORT_LABELS: Record<GoalId, string> = {
-  a1_a2: "A2",
+const GOAL_SHORT_LABELS: Record<Exclude<GoalId, "a1_a2">, string> = {
   b1: "B1",
   b2: "B2",
   c1: "C1",
@@ -61,13 +60,15 @@ const GOAL_PLAN_NAMES: Record<GoalId, string> = {
   c1: "Nivel Profesional",
   fluidez_total: "Fluidez Total",
 };
-const GOAL_NIVEL_TXT: Record<GoalId, string> = {
-  a1_a2: "meta: nivel A2",
+const GOAL_NIVEL_TXT: Record<Exclude<GoalId, "a1_a2">, string> = {
   b1: "meta: nivel B1",
   b2: "meta: nivel B2",
   c1: "meta: nivel C1",
   fluidez_total: "meta: de A1 a B1",
 };
+/** El plan de 32 clases llega a A1 o a A2 según el nivel del lead. */
+const shortLabel = (g: GoalId, nivel: string | null) => g === "a1_a2" ? arranqueNivel(nivel) : GOAL_SHORT_LABELS[g];
+const nivelTxt = (g: GoalId, nivel: string | null) => g === "a1_a2" ? `meta: nivel ${arranqueNivel(nivel)}` : GOAL_NIVEL_TXT[g];
 const eur = (cents: number) => `${(cents / 100).toLocaleString("es-ES")} €`;
 
 export async function POST(req: Request, { params }: { params: Promise<{ leadId: string }> }) {
@@ -320,6 +321,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
   const catOneTime = useCatalog ? await getCatalogOneTimePacks() : ONE_TIME_PACKS;
   const catKids = useCatalog ? await getCatalogKidsPack() : KIDS_PACK;
 
+  const { data: nivelRow } = await supabaseAdmin().from("leads").select("german_level").eq("id", leadId).maybeSingle();
+  const nivel = (nivelRow as { german_level: string | null } | null)?.german_level ?? null;
+
   if (category === "subscription") {
     if (!ritmoId || !goalId) return NextResponse.json({ error: "missing_ritmo_or_goal" }, { status: 400 });
     // VIP Express retirado de la venta (Gelfis 2026-12-12).
@@ -328,6 +332,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     const g = r?.goals.find(x => x.id === goalId);
     if (!r || !g) return NextResponse.json({ error: "invalid_plan" }, { status: 400 });
 
+    const gLabel = goalLabelFor(goalId, nivel);
     meta = goalId;
     ritmo = ritmoId;
     tipo_pago = "suscripcion";
@@ -335,17 +340,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     clases_por_mes = r.classesPerMonth;
     importe_cents = g.totalCents;
     monthlyPriceCents = r.pricePerMonth * 100;
-    packLabel = `${r.emoji} ${r.name} · Meta ${g.label} · ${g.months} meses`;
-    productName = `${r.name} — Meta ${g.label}`;
-    metaLabel = g.label;
+    packLabel = `${r.emoji} ${r.name} · Meta ${gLabel} · ${g.months} meses`;
+    productName = `${r.name} — Meta ${gLabel}`;
+    metaLabel = gLabel;
     ritmoLabel = r.name;
     fechaLlegada = computeFechaLlegada(g.months);
     planLines = [
-      `📚 ${GOAL_PLAN_NAMES[goalId as GoalId] ?? g.label} · ${GOAL_NIVEL_TXT[goalId as GoalId] ?? g.label}`,
+      `📚 ${GOAL_PLAN_NAMES[goalId] ?? gLabel} · ${nivelTxt(goalId, nivel) ?? gLabel}`,
       `🗓️ Ritmo ${r.name}: ${r.classesPerMonth} clases privadas al mes`,
       clubLine(g.classes),
       `💶 ${eur(r.pricePerMonth * 100)}/mes durante ${g.months} meses`,
-      `🇩🇪 Llegas a tu ${GOAL_SHORT_LABELS[goalId as GoalId] ?? g.label} en ${fechaLlegada}`,
+      `🇩🇪 Llegas a tu ${shortLabel(goalId, nivel) ?? gLabel} en ${fechaLlegada}`,
     ];
     packId = ritmoId;
     paymentType = "flexible";
@@ -354,6 +359,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     const p = catOneTime.find(x => x.id === goalId);
     if (!p) return NextResponse.json({ error: "invalid_pack" }, { status: 400 });
 
+    const pName = oneTimeNameFor(p, nivel);
     const classes = ONE_TIME_CLASSES[goalId] ?? 32;
     const refMonths = Math.ceil(classes / ESTANDAR_CLASSES_PER_MONTH);
 
@@ -361,16 +367,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
     tipo_pago = "unico";
     clases_totales = classes;
     importe_cents = p.priceCents;
-    packLabel = p.name;
-    productName = p.name;
-    metaLabel = GOAL_SHORT_LABELS[goalId] || p.name;
+    packLabel = pName;
+    productName = pName;
+    metaLabel = shortLabel(goalId, nivel) || pName;
     ritmoLabel = "";
     fechaLlegada = computeFechaLlegada(refMonths);
     planLines = [
-      `📚 ${GOAL_PLAN_NAMES[goalId as GoalId] ?? p.name} · ${GOAL_NIVEL_TXT[goalId as GoalId] ?? p.name}`,
+      `📚 ${GOAL_PLAN_NAMES[goalId] ?? pName} · ${nivelTxt(goalId, nivel) ?? pName}`,
       `💶 Pago único de ${eur(p.priceCents)} · ${classes} clases privadas`,
       clubLine(classes),
-      `🇩🇪 Llegas a tu ${GOAL_SHORT_LABELS[goalId as GoalId] ?? p.name} en ${fechaLlegada}`,
+      `🇩🇪 Llegas a tu ${shortLabel(goalId, nivel) ?? pName} en ${fechaLlegada}`,
     ];
     isOneTime = true;
     packId = goalId;

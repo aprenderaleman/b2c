@@ -11,7 +11,7 @@
  * Regla de clases (Gelfis, 2026-09-21; corrección 2026-10-02): la meta es
  * el nivel al que LLEGA el estudiante, y las clases son las del CURSO de
  * ese nivel. Cursos: A1 = 32, A2 = 32, B1 = 48, B2 = 48, C1 = 60.
- *   a1_a2         → llega a A2 ..................... 32 clases
+ *   a1_a2         → UN curso: A1 si parte de cero, A2 si ya sabe A1 ... 32 clases
  *   b1            → llega a B1 (curso B1) .......... 48 clases (antes 32 — fix Gelfis: Viajero+B1 = 8 meses)
  *   b2            → llega a B2 (curso B2) .......... 48 clases
  *   c1            → llega a C1 (curso C1) .......... 60 clases (antes 48, Gelfis 2026-12-16)
@@ -34,12 +34,36 @@ export const GOAL_CLASSES: Record<GoalId, number> = {
 };
 
 export const GOAL_LABELS: Record<GoalId, string> = {
-  a1_a2:         "A2",
+  a1_a2:         "A1 o A2",
   b1:            "B1",
   b2:            "B2",
   c1:            "C1",
   fluidez_total: "Fluidez Total (A1→B1)",
 };
+
+/** ¿El lead declaró saber ya al menos A1? (A0, "unsure", vacío → no). */
+export function knowsA1(leadLevel: string | null | undefined): boolean {
+  return /^(A1|A2|B1|B2|C1|C2)/.test((leadLevel ?? "").trim().toUpperCase());
+}
+
+/**
+ * Nivel que promete el plan "Arranque Alemania" a ESTE lead (Gelfis
+ * 2026-12-16): las 32 clases son un curso → A1 si parte de cero, A2 si ya
+ * sabe A1. Misma regla que el certificado de Garantía.
+ */
+export function arranqueNivel(leadLevel: string | null | undefined): "A1" | "A2" {
+  return knowsA1(leadLevel) ? "A2" : "A1";
+}
+
+/** Etiqueta de la meta para un lead concreto. */
+export function goalLabelFor(goalId: GoalId, leadLevel: string | null | undefined): string {
+  return goalId === "a1_a2" ? arranqueNivel(leadLevel) : GOAL_LABELS[goalId];
+}
+
+/** Nombre del pago único para un lead concreto. */
+export function oneTimeNameFor(pack: { id: GoalId; name: string }, leadLevel: string | null | undefined): string {
+  return pack.id === "a1_a2" ? `${arranqueNivel(leadLevel)} Arranque Alemania` : pack.name;
+}
 
 const GOAL_REF_IDS: Record<GoalId, string> = {
   a1_a2:         "goal_a1a2",
@@ -148,7 +172,7 @@ export type OneTimePack = {
 };
 
 export const ONE_TIME_PACKS: OneTimePack[] = [
-  { id: "a1_a2",         name: "A2 Arranque Alemania",     classes: GOAL_CLASSES.a1_a2,         priceCents: 142_000, url: "https://buy.stripe.com/fZu4gsaPr9XKc8f9Xh0co1k" },
+  { id: "a1_a2",         name: "A1 o A2 Arranque Alemania",     classes: GOAL_CLASSES.a1_a2,         priceCents: 142_000, url: "https://buy.stripe.com/fZu4gsaPr9XKc8f9Xh0co1k" },
   { id: "b1",            name: "B1 Tu B1 Garantizado",     classes: GOAL_CLASSES.b1,            priceCents: 206_000, url: "https://buy.stripe.com/dRmeV64r32vi0px5H10co1l" },
   { id: "b2",            name: "B2 Nivel Avanzado",        classes: GOAL_CLASSES.b2,            priceCents: 206_000, url: "https://buy.stripe.com/6oU8wI2iV6Lygov2uP0co1m" },
   { id: "c1",            name: "C1 Nivel Profesional",     classes: GOAL_CLASSES.c1,            priceCents: 275_000, url: "https://buy.stripe.com/14AeV69Ln2vi5JR2uP0co1p" },

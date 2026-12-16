@@ -1,3 +1,4 @@
+import { knowsA1 } from "./trial-packs";
 import { supabaseAdmin } from "./supabase";
 
 // =============================================================================
@@ -655,12 +656,6 @@ export function leadLevelOf(raw: unknown): string | null {
   const l = Array.isArray(raw) ? raw[0] : raw;
   const v = (l as { german_level?: string | null } | null | undefined)?.german_level;
   return v ? String(v) : null;
-}
-
-/** ¿El lead declaró saber ya al menos A1? (A0, "unsure", vacío → no). */
-function knowsA1(leadLevel: string | null | undefined): boolean {
-  const v = (leadLevel ?? "").trim().toUpperCase();
-  return /^(A1|A2|B1|B2|C1|C2)/.test(v);
 }
 
 export type PlanRoute = { from: string; to: string };

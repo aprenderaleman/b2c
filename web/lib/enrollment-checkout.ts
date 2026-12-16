@@ -3,7 +3,7 @@ import { isClubOn } from "./club";
 import { planWithClubText } from "./club-rules";
 import { supabaseAdmin } from "./supabase";
 import { stripeUS, findOrCreateCustomer } from "./stripe";
-import { RITMOS, ONE_TIME_PACKS, type RitmoId, type GoalId } from "./trial-packs";
+import { RITMOS, ONE_TIME_PACKS, goalLabelFor, oneTimeNameFor, type RitmoId, type GoalId } from "./trial-packs";
 import { TERMS_VERSION, TERMS_URL, PRIVACY_VERSION, TERMS_CHECKOUT_TEXT } from "./terms";
 
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://b2c.aprender-aleman.de").replace(/\/$/, "");
@@ -47,18 +47,18 @@ export async function createEnrollmentCheckoutSession(
 
   const { data: lead } = await sb
     .from("leads")
-    .select("email, name")
+    .select("email, name, german_level")
     .eq("id", of.lead_id)
     .maybeSingle();
-  const leadRow = (lead ?? { email: null, name: null }) as { email: string | null; name: string | null };
+  const leadRow = (lead ?? { email: null, name: null, german_level: null }) as { email: string | null; name: string | null; german_level: string | null };
 
   const ritmo = of.ritmo ? RITMOS.find(r => r.id === (of.ritmo as RitmoId)) : null;
   const goal  = ritmo?.goals.find(g => g.id === of.meta);
   const oneTimePack = ONE_TIME_PACKS.find(p => p.id === (of.meta as GoalId));
   const productName =
-    ritmo && goal      ? `${ritmo.name} — Meta ${goal.label}` :
+    ritmo && goal      ? `${ritmo.name} — Meta ${goalLabelFor(goal.id, leadRow.german_level)}` :
     of.meta === "kids" ? "Pack Kids — Alemán para niños" :
-    oneTimePack        ? oneTimePack.name :
+    oneTimePack        ? oneTimeNameFor(oneTimePack, leadRow.german_level) :
     `Pack ${of.meta}`;
   // Derive monthly price from the offer — it was set at offer-creation time
   // using catalog (v2+) or constants (v1), so the offer is the source of truth.

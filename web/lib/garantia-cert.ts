@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "./supabase";
 import { buildGarantiaPdf, type GarantiaPdfVars } from "./garantia-pdf";
-import { RITMOS, type RitmoId, type GoalId } from "./trial-packs";
+import { RITMOS, arranqueNivel, type RitmoId, type GoalId } from "./trial-packs";
 import { hasNoGuarantee } from "./club-only";
 
 /**
@@ -36,13 +36,8 @@ const GOAL_LABELS: Record<string, string> = {
   kids:          "Pack Kids",
 };
 
-/** ¿El lead declaró saber ya al menos A1? (A0, "unsure", vacío → no). */
-function knowsA1(nivelInicial: string | null | undefined): boolean {
-  return /^(A1|A2|B1|B2|C1|C2)/.test((nivelInicial ?? "").trim().toUpperCase());
-}
-
 function metaLabelFor(metaKey: string, rawMeta: string | null, nivelInicial: string | null | undefined): string {
-  if (metaKey === "a1_a2") return knowsA1(nivelInicial) ? "A2" : "A1";
+  if (metaKey === "a1_a2") return arranqueNivel(nivelInicial);
   return GOAL_LABELS[metaKey] ?? (rawMeta?.trim() || "tu nivel objetivo");
 }
 
