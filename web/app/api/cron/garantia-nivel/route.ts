@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { recomputeAllGarantias } from "@/lib/garantia-nivel";
+import { revisarPausas } from "@/lib/pausas";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -22,7 +23,12 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
+  // Pausas primero: es rápido y no depende de SCHULE.
+  const avisosPausa = await revisarPausas().catch(e => {
+    console.error("[garantia-nivel] revisarPausas:", e);
+    return -1;
+  });
   const updated = await recomputeAllGarantias();
 
-  return NextResponse.json({ ok: true, students_updated: updated });
+  return NextResponse.json({ ok: true, students_updated: updated, avisos_pausa: avisosPausa });
 }

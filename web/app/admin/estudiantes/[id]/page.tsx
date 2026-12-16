@@ -17,6 +17,8 @@ import { listStudentCertificates } from "@/lib/certificates";
 import { listAdminNotes } from "@/lib/admin-notes";
 import { GarantiaNivelCardV2 } from "@/components/garantia/GarantiaNivelCardV2";
 import { getGarantiaView } from "@/lib/garantia-nivel";
+import { PausasCard } from "@/components/admin/PausasCard";
+import { getPausasView } from "@/lib/pausas";
 import { requireRole } from "@/lib/rbac";
 import { supabaseAdmin } from "@/lib/supabase";
 
@@ -77,6 +79,7 @@ export default async function StudentDetailPage({
 
   // Garantía con las reglas del contrato (asistencia + ejercicios de SCHULE).
   const garantiaView = await getGarantiaView(id).catch(() => null);
+  const pausasView = await getPausasView(id).catch(() => null);
 
   return (
     <main className="space-y-5">
@@ -216,6 +219,13 @@ export default async function StudentDetailPage({
       )}
 
       {garantiaView && <GarantiaNivelCardV2 view={garantiaView} audience="staff" />}
+      {pausasView && (
+        <PausasCard
+          studentId={student.id} hoy={pausasView.hoy} pausas={pausasView.pausas}
+          estado={pausasView.estado} dias={pausasView.dias} limite={pausasView.limite}
+          sinGarantia={pausasView.sinGarantia} enPausa={pausasView.enPausa}
+        />
+      )}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="lg:col-span-1 space-y-5">
