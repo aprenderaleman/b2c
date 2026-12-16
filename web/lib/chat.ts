@@ -325,14 +325,14 @@ export async function listChatsForUser(userId: string, viewerRole?: ChatViewerRo
   // Last message preview + unread count per chat.
   const { data: lastMessages } = await sb
     .from("messages")
-    .select("chat_id, content, sent_at, author_id, deleted")
+    .select("chat_id, content, attachments, sent_at, author_id, deleted")
     .in("chat_id", chatIds)
     .order("sent_at", { ascending: false });
 
   const lastByChat: Record<string, { content: string; sent_at: string }> = {};
-  for (const m of (lastMessages ?? []) as Array<{ chat_id: string; content: string; sent_at: string; deleted: boolean }>) {
+  for (const m of (lastMessages ?? []) as Array<{ chat_id: string; content: string; attachments: Array<{ content_type?: string }> | null; sent_at: string; deleted: boolean }>) {
     if (m.deleted) continue;
-    if (!lastByChat[m.chat_id]) lastByChat[m.chat_id] = { content: m.content, sent_at: m.sent_at };
+    if (!lastByChat[m.chat_id]) lastByChat[m.chat_id] = { content: m.content?.trim() ? m.content : attachmentPreview(m.attachments), sent_at: m.sent_at };
   }
 
   const unreadByChat: Record<string, number> = {};
@@ -588,4 +588,15 @@ export async function markChatRead(chatId: string, userId: string): Promise<void
     .update({ last_read_at: new Date().toISOString() })
     .eq("chat_id", chatId)
     .eq("user_id", userId);
+}
+
+/** Vista previa de un mensaje sin texto (solo adjuntos). */
+function attachmentPreview(atts: Array<{ content_type?: string }> | null): string {
+  const a = (atts ?? [])[0];
+  if (!a) return "";
+  const t = a.content_type ?? "";
+  if (t.startsWith("audio/")) return "🎤 Nota de voz";
+  if (t.startsWith("image/")) return "📷 Foto";
+  if (t.startsWith("video/")) return "🎬 Video";
+  return "📎 Archivo";
 }

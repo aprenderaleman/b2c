@@ -484,17 +484,44 @@ function Composer({ chatId, onSent }: { chatId: string; onSent: () => void }) {
 
   // Subida directa del navegador a Storage (sin pasar por Vercel, que
   // corta a 4,5 MB): URL firmada → PUT con progreso → registro.
-  const putWithProgress = (url: string, file: File, onProgress: (pct: number) => void) =>
+  const putWithProgress = (url: string, file: File, onProgress: (pct: number) => void, contentType?: string) =>
     new Promise<void>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open("PUT", url);
-      xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+      xhr.setRequestHeader("Content-Type", contentType || file.type || "application/octet-stream");
       xhr.setRequestHeader("x-upsert", "false");
       xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) onProgress(Math.round((ev.loaded / ev.total) * 100)); };
       xhr.onload = () => (xhr.status >= 200 && xhr.status < 300) ? resolve() : reject(new Error(`storage ${xhr.status}: ${xhr.responseText.slice(0, 120)}`));
       xhr.onerror = () => reject(new Error("red: no se pudo conectar con el almacenamiento"));
       xhr.send(file);
     });
+
+  type PendingAtt = { url: string; name: string; size: number; content_type: string };
+
+  /** Sube un archivo (URL firmada → PUT → registro). null si falla (deja el error en pantalla). */
+  const uploadOne = async (f: File, label: string): Promise<PendingAtt | null> => {
+    const type = (f.type || "application/octet-stream").split(";")[0];
+    setUploadInfo(`Preparando ${label}…`);
+    const start = await fetch("/api/chat/upload-url", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: f.name, type, size: f.size }),
+    });
+    const sd = await start.json().catch(() => ({}));
+    if (!start.ok || !sd.signedUrl) { setUploadError(sd.message ?? `No se pudo preparar la subida de ${f.name}.`); return null; }
+    try {
+      await putWithProgress(sd.signedUrl, f, (pct) => setUploadInfo(`Subiendo ${label}… ${pct}%`), type);
+    } catch (e) {
+      setUploadError(`Error subiendo ${f.name}: ${e instanceof Error ? e.message : "desconocido"}`);
+      return null;
+    }
+    const done = await fetch("/api/chat/upload-url", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ done: sd.path, name: sd.name, type, size: f.size }),
+    });
+    const dd = await done.json().catch(() => ({}));
+    if (!done.ok || !dd.url) { setUploadError(`Subido pero no se pudo registrar ${f.name}.`); return null; }
+    return { url: dd.url, name: dd.name, size: dd.size, content_type: dd.content_type };
+  };
 
   const uploadFiles = async (files: FileList) => {
     setAttaching(true);
@@ -503,28 +530,92 @@ function Composer({ chatId, onSent }: { chatId: string; onSent: () => void }) {
       for (let i = 0; i < files.length; i++) {
         const f = files[i];
         const label = files.length > 1 ? `${f.name} (${i + 1}/${files.length})` : f.name;
-        setUploadInfo(`Preparando ${label}…`);
-        const start = await fetch("/api/chat/upload-url", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: f.name, type: f.type || "application/octet-stream", size: f.size }),
-        });
-        const sd = await start.json().catch(() => ({}));
-        if (!start.ok || !sd.signedUrl) { setUploadError(sd.message ?? `No se pudo preparar la subida de ${f.name}.`); continue; }
-        try {
-          await putWithProgress(sd.signedUrl, f, (pct) => setUploadInfo(`Subiendo ${label}… ${pct}%`));
-        } catch (e) {
-          setUploadError(`Error subiendo ${f.name}: ${e instanceof Error ? e.message : "desconocido"}`);
-          continue;
-        }
-        const done = await fetch("/api/chat/upload-url", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ done: sd.path, name: sd.name, type: f.type || "application/octet-stream", size: f.size }),
-        });
-        const dd = await done.json().catch(() => ({}));
-        if (!done.ok || !dd.url) { setUploadError(`Subido pero no se pudo registrar ${f.name}.`); continue; }
-        setPending(prev => [...prev, { url: dd.url, name: dd.name, size: dd.size, content_type: dd.content_type }]);
+        const att = await uploadOne(f, label);
+        if (att) setPending(prev => [...prev, att]);
       }
     } finally { setAttaching(false); setUploadInfo(null); }
+  };
+
+  // ── Notas de voz (2026-12-16): graba en el navegador y se envía sola ──
+  const [rec, setRec] = useState<{ startedAt: number } | null>(null);
+  const [recSecs, setRecSecs] = useState(0);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const cancelRef = useRef(false);
+  const MAX_VOICE_SECS = 5 * 60;
+
+  useEffect(() => {
+    if (!rec) return;
+    const h = setInterval(() => {
+      const secs = Math.floor((Date.now() - rec.startedAt) / 1000);
+      setRecSecs(secs);
+      if (secs >= MAX_VOICE_SECS) recorderRef.current?.stop();
+    }, 250);
+    return () => clearInterval(h);
+  }, [rec, MAX_VOICE_SECS]);
+
+  // Si se cambia de chat a mitad de una grabación, se descarta.
+  useEffect(() => () => { cancelRef.current = true; recorderRef.current?.stop(); }, [chatId]);
+
+  const sendVoice = async (blob: Blob, secs: number, mime: string) => {
+    setAttaching(true);
+    setUploadError(null);
+    try {
+      const ext = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
+      const dur = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+      const file = new File([blob], `Nota de voz ${dur}.${ext}`, { type: mime.split(";")[0] });
+      const att = await uploadOne(file, "nota de voz");
+      if (!att) return;
+      const res = await fetch(`/api/chat/${chatId}/messages`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: "", attachments: [{ ...att, name: `Nota de voz (${dur})` }] }),
+      });
+      if (res.ok) onSent(); else setUploadError("No se pudo enviar la nota de voz.");
+    } finally { setAttaching(false); setUploadInfo(null); }
+  };
+
+  const startVoice = async () => {
+    setUploadError(null);
+    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setUploadError("Tu navegador no permite grabar audio. Prueba con Chrome, Edge o Safari actualizados.");
+      return;
+    }
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (e) {
+      const denied = e instanceof DOMException && e.name === "NotAllowedError";
+      setUploadError(denied
+        ? "No tenemos permiso para usar el micrófono. Actívalo en el candado 🔒 junto a la dirección de la página y vuelve a intentarlo."
+        : "No encontramos un micrófono disponible.");
+      return;
+    }
+    const mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm"]
+      .find(t => MediaRecorder.isTypeSupported(t)) ?? "";
+    const mr = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream);
+    chunksRef.current = [];
+    cancelRef.current = false;
+    const startedAt = Date.now();
+    mr.ondataavailable = (ev) => { if (ev.data.size > 0) chunksRef.current.push(ev.data); };
+    mr.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      recorderRef.current = null;
+      setRec(null);
+      setRecSecs(0);
+      const secs = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      if (cancelRef.current || chunksRef.current.length === 0) return;
+      const type = mr.mimeType || mime || "audio/webm";
+      void sendVoice(new Blob(chunksRef.current, { type }), Math.min(secs, MAX_VOICE_SECS), type);
+    };
+    recorderRef.current = mr;
+    mr.start(1000);
+    setRecSecs(0);
+    setRec({ startedAt });
+  };
+
+  const stopVoice = (cancel: boolean) => {
+    cancelRef.current = cancel;
+    recorderRef.current?.stop();
   };
 
   const send = async () => {
@@ -567,6 +658,27 @@ function Composer({ chatId, onSent }: { chatId: string; onSent: () => void }) {
           ))}
         </div>
       )}
+      {rec ? (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => stopVoice(true)}
+            className="inline-flex items-center justify-center h-10 w-10 shrink-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 hover:text-red-600"
+            aria-label="Descartar nota de voz"
+            title="Descartar"
+          >
+            🗑️
+          </button>
+          <div className="flex-1 flex items-center gap-2 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 h-10 text-sm text-red-700 dark:text-red-300">
+            <span className="h-2.5 w-2.5 rounded-full bg-red-600 animate-pulse" aria-hidden />
+            <span className="font-semibold tabular-nums">{Math.floor(recSecs / 60)}:{String(recSecs % 60).padStart(2, "0")}</span>
+            <span className="truncate">Grabando nota de voz…</span>
+          </div>
+          <button type="button" onClick={() => stopVoice(false)} className="btn-primary text-sm shrink-0">
+            Enviar
+          </button>
+        </div>
+      ) : (
       <div className="flex items-end gap-2">
         <label className="inline-flex items-center justify-center h-10 w-10 shrink-0 cursor-pointer rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700">
           <span aria-hidden>📎</span>
@@ -597,15 +709,32 @@ function Composer({ chatId, onSent }: { chatId: string; onSent: () => void }) {
           lang={gram?.language?.startsWith("de") ? "de" : "es"}
           className="flex-1 resize-none rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm leading-relaxed text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/40 max-h-60 overflow-y-auto"
         />
-        <button
-          type="button"
-          onClick={() => void send()}
-          disabled={sending || attaching || (!text.trim() && pending.length === 0)}
-          className="btn-primary text-sm shrink-0"
-        >
-          {sending ? "…" : "Enviar"}
-        </button>
+        {!text.trim() && pending.length === 0 ? (
+          <button
+            type="button"
+            onClick={() => void startVoice()}
+            disabled={attaching || sending}
+            className="inline-flex items-center justify-center h-10 w-10 shrink-0 rounded-xl bg-brand-500 text-white hover:bg-brand-600 disabled:opacity-50"
+            aria-label="Grabar nota de voz"
+            title="Grabar nota de voz"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+            </svg>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void send()}
+            disabled={sending || attaching || (!text.trim() && pending.length === 0)}
+            className="btn-primary text-sm shrink-0"
+          >
+            {sending ? "…" : "Enviar"}
+          </button>
+        )}
       </div>
+      )}
       {uploadError && (
         <div className="mt-2 flex items-start justify-between gap-2 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
           <span>{uploadError}</span>
@@ -688,12 +817,20 @@ function MessageBubble({ message, mine, showAuthor }: {
                 if ((a.content_type ?? "").startsWith("video/")) {
                   return <video key={`m${i}`} src={fresh} controls preload="metadata" className="mt-1 max-h-72 w-full max-w-sm rounded-lg bg-black" />;
                 }
+                if ((a.content_type ?? "").startsWith("audio/")) {
+                  return (
+                    <div key={`m${i}`} className="mt-1">
+                      <div className="mb-1 font-medium">🎤 {a.name}</div>
+                      <VoicePlayer src={fresh} />
+                    </div>
+                  );
+                }
                 if ((a.content_type ?? "").startsWith("image/")) {
                   return <a key={`m${i}`} href={fresh} target="_blank" rel="noopener noreferrer"><img src={fresh} alt={a.name} className="mt-1 max-h-72 max-w-sm rounded-lg object-contain" /></a>;
                 }
                 return null;
               })}
-              {message.attachments.map((a, i) => (
+              {message.attachments.map((a, i) => (a.content_type ?? "").startsWith("audio/") ? null : (
                 <a
                   key={i}
                   href={`/api/chat/attachment?m=${message.id}&i=${i}`}
@@ -771,4 +908,21 @@ function Linkify({ text, mine }: { text: string; mine: boolean }) {
       })}
     </>
   );
+}
+
+/**
+ * Reproductor de notas de voz. Chrome graba WebM sin duración en la
+ * cabecera (sale "0:00" y no se puede adelantar): al cargar se salta al
+ * final para que el navegador la calcule y se vuelve al inicio.
+ */
+function VoicePlayer({ src }: { src: string }) {
+  const ref = useRef<HTMLAudioElement | null>(null);
+  const onMeta = () => {
+    const a = ref.current;
+    if (!a || Number.isFinite(a.duration)) return;
+    const reset = () => { a.removeEventListener("timeupdate", reset); a.currentTime = 0; };
+    a.addEventListener("timeupdate", reset);
+    a.currentTime = 1e101;
+  };
+  return <audio ref={ref} src={src} controls preload="metadata" onLoadedMetadata={onMeta} className="w-64 max-w-full" />;
 }
