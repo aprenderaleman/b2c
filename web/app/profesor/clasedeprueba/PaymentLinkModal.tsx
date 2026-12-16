@@ -5,7 +5,7 @@ import { ManualWaBox, type ManualWa } from "@/components/closer/ManualWaBox";
 import { useRouter } from "next/navigation";
 import {
   RITMOS, RITMOS_EN_VENTA,
-  ONE_TIME_PACKS,
+  ONE_TIME_PACKS, goalLabelFor, oneTimeNameFor, fluidezDisponible,
   type RitmoId,
   type GoalId,
 } from "@/lib/trial-packs";
@@ -19,7 +19,7 @@ import { PLAN_CLUB, PLAN_CLUB_LINES, PLAN_CLUB_NOTA, buildPlanClubWaText } from 
 type PaymentMode = "flexible" | "unico" | "duo" | "trio" | "club";
 
 const GOALS: { id: GoalId; label: string; emoji: string }[] = [
-  { id: "a1_a2",         label: "A1-A2",         emoji: "🇩🇪" },
+  { id: "a1_a2",         label: "A1 o A2",         emoji: "🇩🇪" },
   { id: "b1",            label: "B1",             emoji: "📗" },
   { id: "b2",            label: "B2",             emoji: "📘" },
   { id: "c1",            label: "C1",             emoji: "📕" },
@@ -29,12 +29,14 @@ const GOALS: { id: GoalId; label: string; emoji: string }[] = [
 export function PaymentLinkModal({
   leadId,
   leadName,
+  leadLevel,
   endpointUrl,
   onClose,
 }: {
   leadId: string;
   leadName: string;
-  defaultLevel?: string;
+  /** Nivel declarado por el lead; sin él, el servidor hace la comprobación. */
+  leadLevel?: string | null;
   endpointUrl?: string;
   onClose: () => void;
 }) {
@@ -46,8 +48,10 @@ export function PaymentLinkModal({
   // enviarlo a mano (pending_manual) — se muestra en la pantalla de éxito.
   const [manualWa, setManualWa] = useState<ManualWa | null>(null);
 
-  const [goalId, setGoalId] = useState<GoalId>("a1_a2");
-  const [ritmoId, setRitmoId] = useState<RitmoId>("viajero");
+  // Sin preselección (Gelfis 2026-12-16, caso Maria Soledad): con Viajero y
+  // A1-A2 ya marcados salían ofertas de un plan que nadie había elegido.
+  const [goalId, setGoalId] = useState<GoalId | null>(null);
+  const [ritmoId, setRitmoId] = useState<RitmoId | null>(null);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("flexible");
 
   // Dúo / Trío (Gelfis 2026-10-31): nivel y ritmo SIN preselección — el
@@ -72,25 +76,35 @@ export function PaymentLinkModal({
     // el precio y el enlace deben corresponder SIEMPRE a la selección).
   }, [isGroup, paymentMode, groupLvl, groupRitmo, leadId, leadName]);
 
-  const selectedRitmo = RITMOS.find(r => r.id === ritmoId)!;
-  const selectedGoal = selectedRitmo.goals.find(g => g.id === goalId)!;
+  const selectedRitmo = RITMOS.find(r => r.id === ritmoId);
+  const selectedGoal = selectedRitmo?.goals.find(g => g.id === goalId);
   const selectedOneTime = ONE_TIME_PACKS.find(p => p.id === goalId);
+  const goals = GOALS.filter(g => g.id !== "fluidez_total" || fluidezDisponible(leadLevel));
+  const goalText = (id: GoalId, fallback: string) => leadLevel && id === "a1_a2" ? goalLabelFor(id, leadLevel) : fallback;
 
   const summary = (() => {
-    if (paymentMode === "flexible" && selectedGoal) {
+    if (paymentMode === "flexible" && selectedRitmo && selectedGoal) {
       return {
-        detail: `${selectedRitmo.classesPerMonth} clases/mes · Meta ${selectedGoal.label} en ${selectedGoal.months} meses`,
+        detail: `${selectedRitmo.classesPerMonth} clases/mes · Meta ${leadLevel ? goalLabelFor(selectedGoal.id, leadLevel) : selectedGoal.label} en ${selectedGoal.months} meses`,
         price: `${selectedRitmo.pricePerMonth}€/mes`,
       };
     }
     if (paymentMode === "unico" && selectedOneTime) {
       return {
-        detail: `Meta ${selectedOneTime.name}`,
+        detail: `Meta ${leadLevel ? oneTimeNameFor(selectedOneTime, leadLevel) : selectedOneTime.name}`,
         price: `Pago unico: ${(selectedOneTime.priceCents / 100).toLocaleString("es-ES")}€`,
       };
     }
     return null;
   })();
+
+  const faltaElegir =
+    isClub ? null
+    : isGroup ? (!groupLvl || !groupRitmo ? "Elige nivel y ritmo." : null)
+    : !goalId && paymentMode === "flexible" && !ritmoId ? "Elige la meta y el ritmo."
+    : !goalId ? "Elige la meta."
+    : paymentMode === "flexible" && !ritmoId ? "Elige el ritmo."
+    : null;
 
   const submit = () => {
     setError(null);
@@ -182,7 +196,7 @@ export function PaymentLinkModal({
               Meta
             </span>
             <div className="mt-2 flex flex-wrap gap-2">
-              {GOALS.map(({ id, label, emoji }) => (
+              {goals.map(({ id, label, emoji }) => (
                 <button
                   key={id}
                   type="button"
@@ -193,10 +207,15 @@ export function PaymentLinkModal({
                       : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
                   }`}
                 >
-                  {emoji} {label}
+                  {emoji} {goalText(id, label)}
                 </button>
               ))}
             </div>
+            {goals.length < GOALS.length && (
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                Fluidez Total es solo para quien empieza en el A1 o en el A2. Nivel de {leadName}: {leadLevel}.
+              </p>
+            )}
           </div>
           )}
 
@@ -234,10 +253,11 @@ export function PaymentLinkModal({
             <div className="space-y-3 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/50 dark:bg-emerald-500/5 p-4">
               <Field label="Ritmo">
                 <select
-                  value={ritmoId}
-                  onChange={(e) => setRitmoId(e.target.value as RitmoId)}
+                  value={ritmoId ?? ""}
+                  onChange={(e) => setRitmoId((e.target.value || null) as RitmoId | null)}
                   className="input-text"
                 >
+                  <option value="" disabled>Elige un ritmo…</option>
                   {RITMOS_EN_VENTA.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.emoji} {r.name} ({r.classesPerMonth} cls/mes — {r.pricePerMonth}€/mes)
@@ -354,6 +374,10 @@ export function PaymentLinkModal({
             </div>
           )}
 
+          {faltaElegir && (
+            <p className="text-xs text-slate-500 dark:text-slate-400">{faltaElegir}</p>
+          )}
+
           {error && (
             <p className="text-sm text-red-600 dark:text-red-400" role="alert">
               {error}
@@ -374,7 +398,7 @@ export function PaymentLinkModal({
             type="button"
             className="btn-primary disabled:opacity-50"
             onClick={submit}
-            disabled={pending || (isGroup && (!groupLvl || !groupRitmo || !groupMsg.includes("aprender-aleman.de/g/")))}
+            disabled={pending || !!faltaElegir || (isGroup && (!groupLvl || !groupRitmo || !groupMsg.includes("aprender-aleman.de/g/")))}
           >
             {pending ? "Enviando…" : "Enviar enlace"}
           </button>

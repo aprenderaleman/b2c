@@ -1,4 +1,4 @@
-import { knowsA1 } from "./trial-packs";
+import { knowsA1, fluidezRuta } from "./trial-packs";
 import { supabaseAdmin } from "./supabase";
 
 // =============================================================================
@@ -648,7 +648,7 @@ export function subscriptionStatusEs(status: string): string {
 // `current_level` sigue siendo el NIVEL DEL CURSO (A1 para quien parte de
 // cero), por eso la entrada sale del nivel que declaró el lead.
 //   a1_a2         (32 clases = 1 curso) → A0 → A1  ·  A1 → A2 si ya sabía A1
-//   fluidez_total (3 cursos A1+A2+B1)   → A0 → B1 (Fluidez Total)
+//   fluidez_total (3 cursos)            → A0 → B1  ·  A1 → B2 si ya sabía A1
 //   b1 / b2 / c1                         → current_level → meta (sin cambio)
 
 /** Extrae `german_level` del embed `lead:leads(...)` (objeto o array). */
@@ -662,7 +662,10 @@ export type PlanRoute = { from: string; to: string };
 
 export function planRoute(s: { current_level: string | null; goal: string | null; lead_level?: string | null }): PlanRoute {
   const goal = (s.goal ?? "").trim().toLowerCase();
-  if (goal === "fluidez_total") return { from: "A0", to: "B1 (Fluidez Total)" };
+  if (goal === "fluidez_total") {
+    const r = fluidezRuta(s.lead_level);
+    return { from: r.from, to: `${r.to} (Fluidez Total)` };
+  }
   if (goal === "a1_a2") {
     return knowsA1(s.lead_level) ? { from: "A1", to: "A2" } : { from: "A0", to: "A1" };
   }

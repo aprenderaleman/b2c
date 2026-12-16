@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { RITMOS_EN_VENTA, ONE_TIME_PACKS, GOAL_CLASSES, arranqueNivel, goalLabelFor, oneTimeNameFor } from "./trial-packs";
+import { RITMOS_EN_VENTA, ONE_TIME_PACKS, GOAL_CLASSES, arranqueNivel, goalLabelFor, oneTimeNameFor, fluidezDisponible } from "./trial-packs";
 import { resolveStudentPlan } from "./student-plan";
+import { planRouteEs } from "./academy";
+import { levelProgressFraction } from "./garantia-rules";
 
 describe("catálogo de planes", () => {
   it("vende Starter, Viajero, Estándar e Intensivo con sus precios", () => {
@@ -28,5 +30,21 @@ describe("nivel del plan Arranque Alemania", () => {
     expect(goalLabelFor("a1_a2", "A0")).toBe("A1");
     expect(goalLabelFor("b1", "A0")).toBe("B1");
     expect(oneTimeNameFor(ONE_TIME_PACKS[0], "A0")).toBe("A1 Arranque Alemania");
+  });
+});
+
+describe("Fluidez Total", () => {
+  it("solo para quien empieza en el curso A1 o en el A2", () => {
+    expect(["A0", "A1", "A1-A2", "A2.1", null, "unsure"].every(fluidezDisponible)).toBe(true);
+    expect(["B1", "B2", "B2+", "C1"].some(fluidezDisponible)).toBe(false);
+  });
+  it("de cero a B1, o de A1 a B2, igual en la oferta y en la ficha", () => {
+    expect(goalLabelFor("fluidez_total", "A0")).toBe("Fluidez Total (A0→B1)");
+    expect(goalLabelFor("fluidez_total", "A1")).toBe("Fluidez Total (A1→B2)");
+    expect(planRouteEs({ current_level: "A1", goal: "fluidez_total", lead_level: "A0" })).toBe("A0 → B1 (Fluidez Total)");
+    expect(planRouteEs({ current_level: "A2", goal: "fluidez_total", lead_level: "A1" })).toBe("A1 → B2 (Fluidez Total)");
+  });
+  it("la garantía mide el tramo correcto para quien entró sabiendo A1", () => {
+    expect(levelProgressFraction({ goal: "fluidez_total", currentLevel: "A2", consumed: 15, totalClasses: 92, leadLevel: "A1" })).toBeCloseTo(0.489, 2);
   });
 });

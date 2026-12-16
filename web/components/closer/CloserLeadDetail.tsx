@@ -441,6 +441,7 @@ export function CloserLeadDetail({
             <Layer2Actions
               leadId={lead.id}
               leadName={lead.name ?? "Lead"}
+              leadLevel={lead.german_level}
             />
           )}
 

@@ -1,3 +1,4 @@
+import { leadLevelOf } from "./academy";
 import { supabaseAdmin } from "./supabase";
 import {
   evaluateGarantia, legacyGarantiaStatus, levelProgressFraction,
@@ -95,12 +96,12 @@ export async function fetchSchuleCompletion(_studentId: string, userEmail: strin
 
 type StudentRow = {
   user_id: string; goal: string | null; current_level: string | null; clases_totales: number | null;
-  schule_completion_pct: number | null; users: unknown;
+  schule_completion_pct: number | null; users: unknown; lead?: unknown;
 };
 
 async function loadStudentRow(studentId: string): Promise<(StudentRow & { email: string }) | null> {
   const { data } = await supabaseAdmin().from("students")
-    .select("user_id, goal, current_level, clases_totales, schule_completion_pct, users!inner(email)")
+    .select("user_id, goal, current_level, clases_totales, schule_completion_pct, users!inner(email), lead:leads!students_lead_id_fkey(german_level)")
     .eq("id", studentId).maybeSingle();
   if (!data) return null;
   const s = data as unknown as StudentRow;
@@ -115,7 +116,7 @@ async function evaluateStudent(studentId: string, s: StudentRow, schulePct: numb
     held, attended,
     totalClasses: s.clases_totales,
     schulePct,
-    levelFraction: levelProgressFraction({ goal: s.goal, currentLevel: s.current_level, consumed: held, totalClasses: s.clases_totales }),
+    levelFraction: levelProgressFraction({ goal: s.goal, currentLevel: s.current_level, consumed: held, totalClasses: s.clases_totales, leadLevel: leadLevelOf(s.lead) }),
   });
 }
 

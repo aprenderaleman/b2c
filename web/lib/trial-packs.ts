@@ -15,7 +15,7 @@
  *   b1            → llega a B1 (curso B1) .......... 48 clases (antes 32 — fix Gelfis: Viajero+B1 = 8 meses)
  *   b2            → llega a B2 (curso B2) .......... 48 clases
  *   c1            → llega a C1 (curso C1) .......... 60 clases (antes 48, Gelfis 2026-12-16)
- *   fluidez_total → 3 niveles (A1 → B1) ............ 92 clases
+ *   fluidez_total → 3 niveles: A0→B1 o A1→B2 ....... 92 clases (solo quien empieza en el curso A1 o A2)
  * Un plan cubre 1 o 3 niveles, nunca 2. Los meses de suscripción se derivan
  * de las clases (redondeo hacia arriba) — el número de clases manda.
  */
@@ -38,7 +38,7 @@ export const GOAL_LABELS: Record<GoalId, string> = {
   b1:            "B1",
   b2:            "B2",
   c1:            "C1",
-  fluidez_total: "Fluidez Total (A1→B1)",
+  fluidez_total: "Fluidez Total",
 };
 
 /** ¿El lead declaró saber ya al menos A1? (A0, "unsure", vacío → no). */
@@ -55,14 +55,34 @@ export function arranqueNivel(leadLevel: string | null | undefined): "A1" | "A2"
   return knowsA1(leadLevel) ? "A2" : "A1";
 }
 
+/**
+ * Fluidez Total solo se ofrece a quien empieza en el curso A1 o en el A2,
+ * los mismos que pueden elegir Arranque Alemania (Gelfis 2026-12-16).
+ * Nivel desconocido → se permite: decide el profe.
+ */
+export function fluidezDisponible(leadLevel: string | null | undefined): boolean {
+  return !/^(B1|B2|C1|C2)/.test((leadLevel ?? "").trim().toUpperCase());
+}
+
+/** Los 3 niveles de Fluidez Total según el punto de partida del lead. */
+export function fluidezRuta(leadLevel: string | null | undefined): { from: "A0" | "A1"; to: "B1" | "B2" } {
+  return knowsA1(leadLevel) ? { from: "A1", to: "B2" } : { from: "A0", to: "B1" };
+}
+
 /** Etiqueta de la meta para un lead concreto. */
 export function goalLabelFor(goalId: GoalId, leadLevel: string | null | undefined): string {
-  return goalId === "a1_a2" ? arranqueNivel(leadLevel) : GOAL_LABELS[goalId];
+  if (goalId === "a1_a2") return arranqueNivel(leadLevel);
+  if (goalId === "fluidez_total") {
+    const r = fluidezRuta(leadLevel);
+    return `Fluidez Total (${r.from}→${r.to})`;
+  }
+  return GOAL_LABELS[goalId];
 }
 
 /** Nombre del pago único para un lead concreto. */
 export function oneTimeNameFor(pack: { id: GoalId; name: string }, leadLevel: string | null | undefined): string {
-  return pack.id === "a1_a2" ? `${arranqueNivel(leadLevel)} Arranque Alemania` : pack.name;
+  if (pack.id === "a1_a2") return `${arranqueNivel(leadLevel)} Arranque Alemania`;
+  return pack.id === "fluidez_total" ? goalLabelFor(pack.id, leadLevel) : pack.name;
 }
 
 const GOAL_REF_IDS: Record<GoalId, string> = {
@@ -176,7 +196,7 @@ export const ONE_TIME_PACKS: OneTimePack[] = [
   { id: "b1",            name: "B1 Tu B1 Garantizado",     classes: GOAL_CLASSES.b1,            priceCents: 206_000, url: "https://buy.stripe.com/dRmeV64r32vi0px5H10co1l" },
   { id: "b2",            name: "B2 Nivel Avanzado",        classes: GOAL_CLASSES.b2,            priceCents: 206_000, url: "https://buy.stripe.com/6oU8wI2iV6Lygov2uP0co1m" },
   { id: "c1",            name: "C1 Nivel Profesional",     classes: GOAL_CLASSES.c1,            priceCents: 275_000, url: "https://buy.stripe.com/14AeV69Ln2vi5JR2uP0co1p" },
-  { id: "fluidez_total", name: "Fluidez Total (A1→B1)",    classes: GOAL_CLASSES.fluidez_total, priceCents: 412_000, url: "https://buy.stripe.com/aFaaEQ3mZ7PC2xF5H10co1q" },
+  { id: "fluidez_total", name: "Fluidez Total",    classes: GOAL_CLASSES.fluidez_total, priceCents: 412_000, url: "https://buy.stripe.com/aFaaEQ3mZ7PC2xF5H10co1q" },
 ];
 
 // ── Kids ─────────────────────────────────────────────────────────────

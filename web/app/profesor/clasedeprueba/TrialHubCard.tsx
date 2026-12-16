@@ -602,7 +602,7 @@ export function TrialHubCard({
         <PaymentLinkModal
           leadId={row.leadId}
           leadName={row.leadName || "Lead"}
-          defaultLevel={normalizedLevel}
+          leadLevel={row.leadGermanLevel}
           onClose={() => setPaymentOpen(false)}
         />
       )}

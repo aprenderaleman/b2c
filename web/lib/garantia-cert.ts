@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "./supabase";
 import { buildGarantiaPdf, type GarantiaPdfVars } from "./garantia-pdf";
-import { RITMOS, arranqueNivel, type RitmoId, type GoalId } from "./trial-packs";
+import { RITMOS, arranqueNivel, goalLabelFor, type RitmoId, type GoalId } from "./trial-packs";
 import { hasNoGuarantee } from "./club-only";
 
 /**
@@ -27,17 +27,17 @@ const MONTH_NAMES = [
 
 // Meta = nivel con el que TERMINA el alumno (Gelfis 2026-12-11, caso
 // Jonathan/Sonia): a1_a2 son las 32 clases de UN curso → A1 si parte de
-// cero (A0), A2 si ya sabía A1. Fluidez Total = A0 → B1.
+// cero (A0), A2 si ya sabía A1. Fluidez Total = A0 → B1, o A1 → B2.
 const GOAL_LABELS: Record<string, string> = {
   b1:            "B1",
   b2:            "B2",
   c1:            "C1",
-  fluidez_total: "Fluidez Total (A0→B1)",
   kids:          "Pack Kids",
 };
 
 function metaLabelFor(metaKey: string, rawMeta: string | null, nivelInicial: string | null | undefined): string {
   if (metaKey === "a1_a2") return arranqueNivel(nivelInicial);
+  if (metaKey === "fluidez_total") return goalLabelFor("fluidez_total", nivelInicial);
   return GOAL_LABELS[metaKey] ?? (rawMeta?.trim() || "tu nivel objetivo");
 }
 

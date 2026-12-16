@@ -112,6 +112,7 @@ export function TeacherLeadActions({
         <PaymentLinkModal
           leadId={leadId}
           leadName={leadName}
+          leadLevel={leadGermanLevel}
           onClose={() => { setEnlaceOpen(false); router.refresh(); }}
         />
       )}

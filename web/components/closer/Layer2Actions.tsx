@@ -8,6 +8,7 @@ import { PaymentLinkModal } from "@/app/profesor/clasedeprueba/PaymentLinkModal"
 import { ManualWaBox } from "./ManualWaBox";
 
 type Props = {
+  leadLevel?: string | null;
   leadId: string;
   leadName: string;
 };
@@ -19,7 +20,7 @@ type ActiveAction =
   | { type: "copy_panel"; action: string; label: string; message: string; extras?: Record<string, string> };
 
 
-export function Layer2Actions({ leadId, leadName }: Props) {
+export function Layer2Actions({ leadId, leadName, leadLevel }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [activeAction, setActiveAction] = useState<ActiveAction>(null);
@@ -277,6 +278,7 @@ export function Layer2Actions({ leadId, leadName }: Props) {
         <PaymentLinkModal
           leadId={leadId}
           leadName={leadName}
+          leadLevel={leadLevel}
           endpointUrl={`/api/closer/leads/${leadId}/send-offer`}
           onClose={() => { setEnlaceOpen(false); router.refresh(); }}
         />

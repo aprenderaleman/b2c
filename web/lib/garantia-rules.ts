@@ -21,6 +21,8 @@
  *      terminó sin cumplir.
  */
 
+import { knowsA1 } from "./trial-packs";
+
 export type GarantiaStatus = "active" | "at_risk" | "lost" | "not_applicable";
 
 export const ATTENDANCE_THRESHOLD = 85;
@@ -46,22 +48,22 @@ export function legacyGarantiaStatus(attendanceRate: number | null, schuleComple
   return "at_risk";
 }
 
-const FLUIDEZ_LEVELS = ["A1", "A2", "B1"];
 
 /**
  * Fracción (0–1) del NIVEL ACTUAL que el alumno ya ha recorrido en clases.
  * SCHULE mide el progreso del nivel en curso, así que el avance se compara
  * por nivel. Programas de un nivel: consumidas / totales. Fluidez Total
- * (A1→B1, 3 niveles): se reparte el total entre los 3 y se mira el tramo
+ * (3 cursos: A1-A2-B1, o A2-B1-B2 si entró sabiendo A1): se reparte el total entre los 3 y se mira el tramo
  * del nivel actual. Sin total de clases no se puede calcular → null.
  */
-export function levelProgressFraction(input: { goal: string | null; currentLevel: string | null; consumed: number; totalClasses: number | null }): number | null {
+export function levelProgressFraction(input: { goal: string | null; currentLevel: string | null; consumed: number; totalClasses: number | null; leadLevel?: string | null }): number | null {
   const total = input.totalClasses ?? 0;
   if (total <= 0) return null;
   const clamp = (n: number) => Math.max(0, Math.min(1, n));
   if (input.goal === "fluidez_total") {
-    const perLevel = total / FLUIDEZ_LEVELS.length;
-    const idx = Math.max(0, FLUIDEZ_LEVELS.indexOf((input.currentLevel ?? "A1").toUpperCase()));
+    const levels = knowsA1(input.leadLevel) ? ["A2", "B1", "B2"] : ["A1", "A2", "B1"];
+    const perLevel = total / levels.length;
+    const idx = Math.max(0, levels.indexOf((input.currentLevel ?? "A1").toUpperCase()));
     return clamp((input.consumed - idx * perLevel) / perLevel);
   }
   return clamp(input.consumed / total);

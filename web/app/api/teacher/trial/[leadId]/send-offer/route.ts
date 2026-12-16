@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 import { buildPagoUrl } from "@/lib/enrollment-checkout";
 import { registerContact, actorFromPanelUser } from "@/lib/contacts";
 import {
-  RITMOS, ONE_TIME_PACKS, KIDS_PACK, GOAL_CLASSES, arranqueNivel, goalLabelFor, oneTimeNameFor,
+  RITMOS, ONE_TIME_PACKS, KIDS_PACK, GOAL_CLASSES, arranqueNivel, goalLabelFor, oneTimeNameFor, fluidezDisponible, fluidezRuta,
   type RitmoId, type GoalId, type PlanCategory, type PaymentType,
 } from "@/lib/trial-packs";
 import { isCatalogActive, getActiveCatalog, getCatalogRitmos, getCatalogOneTimePacks, getCatalogKidsPack } from "@/lib/catalog";
@@ -60,15 +60,21 @@ const GOAL_PLAN_NAMES: Record<GoalId, string> = {
   c1: "Nivel Profesional",
   fluidez_total: "Fluidez Total",
 };
-const GOAL_NIVEL_TXT: Record<Exclude<GoalId, "a1_a2">, string> = {
+const GOAL_NIVEL_TXT: Record<Exclude<GoalId, "a1_a2" | "fluidez_total">, string> = {
   b1: "meta: nivel B1",
   b2: "meta: nivel B2",
   c1: "meta: nivel C1",
-  fluidez_total: "meta: de A1 a B1",
 };
 /** El plan de 32 clases llega a A1 o a A2 según el nivel del lead. */
 const shortLabel = (g: GoalId, nivel: string | null) => g === "a1_a2" ? arranqueNivel(nivel) : GOAL_SHORT_LABELS[g];
-const nivelTxt = (g: GoalId, nivel: string | null) => g === "a1_a2" ? `meta: nivel ${arranqueNivel(nivel)}` : GOAL_NIVEL_TXT[g];
+const nivelTxt = (g: GoalId, nivel: string | null) => {
+  if (g === "a1_a2") return `meta: nivel ${arranqueNivel(nivel)}`;
+  if (g !== "fluidez_total") return GOAL_NIVEL_TXT[g];
+  const r = fluidezRuta(nivel);
+  return `meta: de ${r.from === "A0" ? "cero" : r.from} a ${r.to}`;
+};
+/** Nivel con el que termina: "Llegas a tu B1 en…". */
+const nivelFinal = (g: GoalId, nivel: string | null) => g === "fluidez_total" ? fluidezRuta(nivel).to : shortLabel(g, nivel);
 const eur = (cents: number) => `${(cents / 100).toLocaleString("es-ES")} €`;
 
 export async function POST(req: Request, { params }: { params: Promise<{ leadId: string }> }) {
@@ -324,6 +330,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
   const { data: nivelRow } = await supabaseAdmin().from("leads").select("german_level").eq("id", leadId).maybeSingle();
   const nivel = (nivelRow as { german_level: string | null } | null)?.german_level ?? null;
 
+  if (goalId === "fluidez_total" && (category === "subscription" || category === "one_time") && !fluidezDisponible(nivel)) {
+    return NextResponse.json({
+      error: `Fluidez Total es solo para quien empieza en el A1 o en el A2, y este lead tiene nivel ${nivel}. Elige su meta directa. Si el nivel está mal, pide que lo corrijan en su ficha.`,
+    }, { status: 400 });
+  }
+
   if (category === "subscription") {
     if (!ritmoId || !goalId) return NextResponse.json({ error: "missing_ritmo_or_goal" }, { status: 400 });
     // VIP Express retirado de la venta (Gelfis 2026-12-12).
@@ -350,7 +362,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
       `🗓️ Ritmo ${r.name}: ${r.classesPerMonth} clases privadas al mes`,
       clubLine(g.classes),
       `💶 ${eur(r.pricePerMonth * 100)}/mes durante ${g.months} meses`,
-      `🇩🇪 Llegas a tu ${shortLabel(goalId, nivel) ?? gLabel} en ${fechaLlegada}`,
+      `🇩🇪 Llegas a tu ${nivelFinal(goalId, nivel) ?? gLabel} en ${fechaLlegada}`,
     ];
     packId = ritmoId;
     paymentType = "flexible";
@@ -376,7 +388,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
       `📚 ${GOAL_PLAN_NAMES[goalId] ?? pName} · ${nivelTxt(goalId, nivel) ?? pName}`,
       `💶 Pago único de ${eur(p.priceCents)} · ${classes} clases privadas`,
       clubLine(classes),
-      `🇩🇪 Llegas a tu ${shortLabel(goalId, nivel) ?? pName} en ${fechaLlegada}`,
+      `🇩🇪 Llegas a tu ${nivelFinal(goalId, nivel) ?? pName} en ${fechaLlegada}`,
     ];
     isOneTime = true;
     packId = goalId;
