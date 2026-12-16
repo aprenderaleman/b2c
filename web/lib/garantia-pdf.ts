@@ -23,6 +23,8 @@ export type GarantiaPdfVars = {
   idUnico:         string;
   /** dd/mm/yyyy */
   fechaEmision:    string;
+  /** Inscrito con la cláusula de pausas (condiciones v2.2, lib/terms.ts). */
+  pausaAnula?:     boolean;
 };
 
 const NAVY  = "#1B2A4A";
@@ -32,7 +34,9 @@ const GOLD_LIGHT = "#D4BC7D";
 const CREAM = "#FDFBF6";
 const GRAY  = "#64748b";
 
-export function buildGarantiaPdf(v: GarantiaPdfVars): Promise<Buffer> {
+export function buildGarantiaPdf(vars: GarantiaPdfVars): Promise<Buffer> {
+  // Helvetica (WinAnsi) no tiene "→": "A1→B1" saldría con símbolos raros.
+  const v = { ...vars, metaLabel: vars.metaLabel.replace(/\s*→\s*/g, " a ") };
   const doc = new PDFDocument({ size: "A4", layout: "portrait", margin: 0 });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
@@ -152,7 +156,9 @@ export function buildGarantiaPdf(v: GarantiaPdfVars): Promise<Buffer> {
   const conds = [
     `La garantía cubre el programa contratado y su nivel objetivo: ${v.metaLabel}`,
     "Aplica a todos los ritmos de suscripción activa y pagos únicos",
-    "Las pausas acordadas con la academia no rompen la garantía; la cancelación de la suscripción la finaliza",
+    v.pausaAnula
+      ? "Una pausa de un mes (30 días) o más pone fin a la garantía, aunque esté acordada con la academia. Las pausas más cortas acordadas solo mueven la fecha de llegada. La cancelación de la suscripción la finaliza"
+      : "Las pausas acordadas con la academia no rompen la garantía; la cancelación de la suscripción la finaliza",
     "Las clases de continuación gratuitas mantienen tu mismo formato individual",
     "El cumplimiento de la garantía se comprueba al finalizar la última clase del programa; los ejercicios de SCHULE completados después de esa fecha no se tienen en cuenta",
   ];

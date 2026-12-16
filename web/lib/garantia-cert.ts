@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "./supabase";
+import { pausaAnulaGarantia } from "./terms";
 import { buildGarantiaPdf, type GarantiaPdfVars } from "./garantia-pdf";
 import { RITMOS, arranqueNivel, goalLabelFor, type RitmoId, type GoalId } from "./trial-packs";
 import { hasNoGuarantee } from "./club-only";
@@ -111,6 +112,7 @@ export function resolveGarantiaVars(
     fechaConversion: formatFecha(src.fechaConversion),
     fechaLlegada:    fechaLlegadaFromMonths(src.fechaConversion, months),
     fechaEmision:    formatFecha(new Date()),
+    pausaAnula:      pausaAnulaGarantia(src.fechaConversion),
   };
 }
 
@@ -164,6 +166,7 @@ export async function issueGarantiaCertificate(opts: {
         : "",
       idUnico:         ex.extra_label ?? ex.id,
       fechaEmision:    formatFecha(issued),
+      pausaAnula:      pausaAnulaGarantia(ex.date_from ?? ex.issued_at),
     };
     return {
       certId: ex.id,

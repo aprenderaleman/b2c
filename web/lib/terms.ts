@@ -12,6 +12,27 @@
 
 export const TERMS_VERSION   = "condiciones-es-v2.1";
 export const TERMS_URL       = "https://aprender-aleman.de/condiciones";
+
+/**
+ * Cláusula de pausas (Gelfis 2026-12-16, §6.2 de condiciones v2.2): quien
+ * pausa un mes o más pierde la Garantía de Nivel. Solo para inscripciones
+ * desde esta fecha (YYYY-MM-DD): los certificados anteriores prometen que una
+ * pausa acordada no la rompe, y el §17.5 exige consentimiento para cambiarlo.
+ *
+ * null = aún sin activar. Activar A LA VEZ que TERMS_VERSION v2.2, cuando
+ * aprender-aleman.de ya muestre el texto nuevo; fecha = día siguiente.
+ */
+export const PAUSE_CLAUSE_SINCE: string | null = null;
+
+export function pausaAnulaGarantia(
+  fechaInscripcion: Date | string | null | undefined,
+  since: string | null = PAUSE_CLAUSE_SINCE,
+): boolean {
+  if (!since || !fechaInscripcion) return false;
+  const d = typeof fechaInscripcion === "string" ? fechaInscripcion : fechaInscripcion.toISOString();
+  return d.slice(0, 10) >= since;
+}
+
 export const PRIVACY_VERSION = "privacidad-es-v2.0";
 export const PRIVACY_URL     = "https://aprender-aleman.de/privacidad";
 
