@@ -94,6 +94,7 @@ export function LandingStep0({
   // landing normal, sin banner y sin error. El copy promete la clase
   // extra SOLO al inscribirse (honestidad del incentivo).
   const [referrerName, setReferrerName] = useState<string | null>(null);
+  const [refBonus, setRefBonus] = useState<{ classes: number; until: string | null }>({ classes: 1, until: null });
   useEffect(() => {
     try {
       const code = new URLSearchParams(window.location.search).get("ref")
@@ -101,8 +102,11 @@ export function LandingStep0({
       if (!code) return;
       fetch(`/api/public/referral-info?code=${encodeURIComponent(code)}`)
         .then(r => r.ok ? r.json() : null)
-        .then((d: { valid: boolean; first_name?: string } | null) => {
-          if (d?.valid && d.first_name) setReferrerName(d.first_name);
+        .then((d: { valid: boolean; first_name?: string; friend_classes?: number; promo_ends?: string | null } | null) => {
+          if (d?.valid && d.first_name) {
+            setReferrerName(d.first_name);
+            if (typeof d.friend_classes === "number") setRefBonus({ classes: d.friend_classes, until: d.promo_ends ?? null });
+          }
         })
         .catch(() => {});
     } catch { /* sessionStorage bloqueado */ }
@@ -178,8 +182,8 @@ export function LandingStep0({
           {referrerName && (
             <div className="mb-4 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 px-4 py-3 text-sm text-amber-900 leading-relaxed">
               🎁 <strong>{referrerName} te invitó a Aprender-Alemán</strong> — agenda
-              tu clase de prueba gratis y, si te inscribes, llévate una clase
-              extra de regalo en tu programa.
+              tu clase de prueba gratis y, si te inscribes{refBonus.until ? ` antes del ${refBonus.until}` : ""}, llévate{" "}
+              {refBonus.classes > 1 ? `${refBonus.classes} clases extra` : "una clase extra"} de regalo en tu programa.
             </div>
           )}
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveReferralCode } from "@/lib/referrals";
+import { referralTermsAt } from "@/lib/referral-promo";
 import { checkRateLimit, ipFromHeaders } from "@/lib/rate-limit";
 
 /**
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ valid: false });
   }
   return NextResponse.json(
-    { valid: true, first_name: info.firstName },
+    { valid: true, first_name: info.firstName, friend_classes: referralTermsAt().friend, promo_ends: referralTermsAt().endsLabel },
     { headers: { "Cache-Control": "public, max-age=300" } },
   );
 }

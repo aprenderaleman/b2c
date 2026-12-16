@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { supabaseAdmin } from "./supabase";
 import { createNotification } from "./notifications";
+import { referralTermsAt } from "./referral-promo";
 
 /**
  * Sistema de referidos "Regala una clase — gana 3" (Gelfis 2026-08-14).
@@ -12,6 +13,8 @@ import { createNotification } from "./notifications";
  *   - Código corto legible por estudiante (PREFIJO-4CHARS), lazy.
  *   - Atribución first-touch en leads.referred_by (nunca sobrescribe).
  *   - Recompensa al CONVERTIR: +3 clases al referidor, +1 al nuevo.
+ *     Bono de Navidad: si convierte en diciembre 2026, +5 / +2
+ *     (lib/referral-promo.ts, por la fecha de conversión del lead).
  *   - Idempotencia dura: UPDATE ... WHERE referral_rewarded_at IS NULL.
  *   - Auto-referidos bloqueados (mismo email o whatsapp que el referidor).
  *   - Las clases regaladas son bonus: no comisionan ni cuentan como venta.
@@ -125,12 +128,20 @@ export async function referralStats(studentId: string): Promise<ReferralStats> {
     .eq("referred_by", studentId)
     .not("referral_rewarded_at", "is", null);
 
+  // Clases ganadas reales (desde el bono de Navidad no siempre son 3 por amigo).
+  const { data: adj } = await sb
+    .from("student_class_adjustments")
+    .select("delta")
+    .eq("student_id", studentId)
+    .like("reason", "Referido:%");
+  const earned = ((adj ?? []) as Array<{ delta: number }>).reduce((a, r) => a + (r.delta ?? 0), 0);
+
   return {
     code,
     link: code ? buildReferralLink(code) : null,
     invited_count:   invited ?? 0,
     converted_count: rewarded ?? 0,
-    classes_earned:  (rewarded ?? 0) * 3,
+    classes_earned:  earned || (rewarded ?? 0) * 3,
   };
 }
 
@@ -198,13 +209,14 @@ export async function applyReferralReward(leadId: string): Promise<{
 
   const { data: lead } = await sb
     .from("leads")
-    .select("id, name, email, whatsapp_normalized, referred_by, referral_rewarded_at, converted_to_user_id")
+    .select("id, name, email, whatsapp_normalized, referred_by, referral_rewarded_at, converted_to_user_id, converted_at")
     .eq("id", leadId)
     .maybeSingle();
   if (!lead) return { rewarded: false, reason: "lead_not_found" };
   const ld = lead as {
     id: string; name: string | null; email: string | null; whatsapp_normalized: string | null;
     referred_by: string | null; referral_rewarded_at: string | null; converted_to_user_id: string | null;
+    converted_at: string | null;
   };
   if (!ld.referred_by) return { rewarded: false, reason: "not_referred" };
   if (!ld.converted_to_user_id) return { rewarded: false, reason: "not_converted" };
@@ -240,6 +252,12 @@ export async function applyReferralReward(leadId: string): Promise<{
 
   const friendFirst = (ld.name ?? "tu amigo").trim().split(/\s+/)[0] || "tu amigo";
 
+  // Cuántas clases: según la fecha en que el amigo se inscribió (bono de
+  // Navidad 5/2 en diciembre 2026; si no, 3/1). Si no hay fecha, ahora.
+  const terms = referralTermsAt(ld.converted_at ? new Date(ld.converted_at) : new Date());
+  const R = terms.referrer, F = terms.friend;
+  const navidad = terms.promo ? " · Bono de Navidad" : "";
+
   // (a) +3 clases al REFERIDOR y (b) +1 al NUEVO.
   // Hasta 2026-10-12 solo se sumaba clases_desbloqueadas: el saldo real
   // (classes_remaining = totales + ajuste − consumidas) no cambiaba, así
@@ -266,7 +284,7 @@ export async function applyReferralReward(leadId: string): Promise<{
     }).then(() => undefined, () => undefined);
   };
 
-  await grant(rf.id, 3, `Referido: ${friendFirst} se inscribió con tu código (+3 clases de regalo)`);
+  await grant(rf.id, R, `Referido: ${friendFirst} se inscribió con tu código (+${R} clases de regalo${navidad})`);
 
   const { data: newStudent } = await sb
     .from("students")
@@ -274,15 +292,15 @@ export async function applyReferralReward(leadId: string): Promise<{
     .eq("user_id", ld.converted_to_user_id)
     .maybeSingle();
   if (newStudent) {
-    await grant((newStudent as { id: string }).id, 1, `Referido por ${rfu?.full_name ?? "un alumno"} (+1 clase de regalo)`);
+    await grant((newStudent as { id: string }).id, F, `Invitado por ${rfu?.full_name ?? "un alumno"} (+${F} ${F === 1 ? "clase" : "clases"} de regalo${navidad})`);
   }
 
   // (c) Notificaciones al referidor — celebración
-  const celebration = `🎁 ¡${friendFirst} se inscribió con tu enlace! Tus 3 clases de regalo ya están en tu cuenta.`;
+  const celebration = `🎁 ¡${friendFirst} se inscribió con tu enlace! Tus ${R} clases de regalo ya están en tu cuenta.`;
   await createNotification({
     user_id: rf.user_id,
     type:    "referral_reward",
-    title:   "¡Tus 3 clases de regalo ya están aquí!",
+    title:   `¡Tus ${R} clases de regalo ya están aquí!`,
     body:    celebration,
     link:    "/estudiante",
   }).catch(() => null);
@@ -294,7 +312,7 @@ export async function applyReferralReward(leadId: string): Promise<{
     lead_id: ld.id,
     type:    "status_change",
     author:  "system",
-    content: `🎁 Recompensa de referido aplicada — +3 clases a ${rfu?.full_name ?? "el referidor"}, +1 clase extra a ${friendFirst}. (Bonus: no comisiona ni cuenta como venta.)`,
+    content: `🎁 Recompensa de referido aplicada — +${R} clases a ${rfu?.full_name ?? "el referidor"}, +${F} ${F === 1 ? "clase extra" : "clases extra"} a ${friendFirst}${navidad}. (Bonus: no comisiona ni cuenta como venta.)`,
     metadata: { kind: "referral_rewarded", referrer_student_id: rf.id, rewarded_at: now },
   }).then(() => {}, () => {});
 

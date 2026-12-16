@@ -1,4 +1,5 @@
 import { requireRole } from "@/lib/rbac";
+import { referralTermsAt } from "@/lib/referral-promo";
 import { supabaseAdmin } from "@/lib/supabase";
 
 export const dynamic  = "force-dynamic";
@@ -16,7 +17,7 @@ export default async function ReferidosPage() {
     .from("leads")
     .select(`
       id, name, email, status, created_at, trial_attended_at,
-      converted_to_user_id, referral_rewarded_at,
+      converted_to_user_id, referral_rewarded_at, converted_at,
       referrer:students!leads_referred_by_fkey(
         id, referral_code, users!inner(full_name)
       )
@@ -28,7 +29,7 @@ export default async function ReferidosPage() {
   type Row = {
     id: string; name: string | null; email: string | null; status: string;
     created_at: string; trial_attended_at: string | null;
-    converted_to_user_id: string | null; referral_rewarded_at: string | null;
+    converted_to_user_id: string | null; referral_rewarded_at: string | null; converted_at: string | null;
     referrer: {
       id: string; referral_code: string | null;
       users: { full_name: string | null } | Array<{ full_name: string | null }>;
@@ -54,7 +55,7 @@ export default async function ReferidosPage() {
       estado,
       fecha:     new Date(r.created_at).toLocaleDateString("es-ES"),
       recompensa: r.referral_rewarded_at
-        ? `✅ ${new Date(r.referral_rewarded_at).toLocaleDateString("es-ES")} (+3/+1)`
+        ? `✅ ${new Date(r.referral_rewarded_at!).toLocaleDateString("es-ES")} (${(() => { const t = referralTermsAt(new Date(r.converted_at ?? r.referral_rewarded_at!)); return `+${t.referrer}/+${t.friend}`; })()})`
         : "—",
     };
   });
@@ -68,6 +69,7 @@ export default async function ReferidosPage() {
         <p className="text-sm text-slate-500 dark:text-slate-400">
           Leads que llegaron con un código de referido. Recompensa: +3 clases
           al referidor y +1 al nuevo al convertirse (una sola vez, sin comisiones).
+          Bono de Navidad: si se inscribe en diciembre de 2026, +5 y +2.
         </p>
       </div>
 

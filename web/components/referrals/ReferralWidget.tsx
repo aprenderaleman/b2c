@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { referralShareText, type ReferralTerms } from "@/lib/referral-promo";
 
 /**
  * Widget de referidos del portal del estudiante:
@@ -19,6 +20,7 @@ type ReferralData = {
   converted_count: number;
   classes_earned: number;
   victory: string | null;
+  terms?: ReferralTerms;
 };
 
 export function ReferralWidget() {
@@ -65,9 +67,9 @@ export function ReferralWidget() {
   if (!data) return null;
 
   const link = data.link ?? "";
-  const waText = encodeURIComponent(
-    `¡Estoy aprendiendo alemán en Aprender-Alemán y me está yendo genial! 😊 Si te inscribes con mi enlace te regalan una clase: ${link}`,
-  );
+  const terms: ReferralTerms = data.terms ?? { referrer: 3, friend: 1, promo: null, endsAt: null, endsLabel: null };
+  const xmas = !!terms.promo;
+  const waText = encodeURIComponent(referralShareText(link, terms));
 
   const copy = () => {
     navigator.clipboard.writeText(link).then(() => {
@@ -154,13 +156,17 @@ export function ReferralWidget() {
         onClick={() => setOpen(true)}
         className="h-9 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-3 sm:px-3.5 text-xs font-bold text-white shadow-sm hover:shadow-md hover:brightness-105 transition whitespace-nowrap"
       >
-        🎁 <span className="hidden sm:inline">Invita a un amigo — gana 3</span><span className="sm:hidden">Gana 3 clases</span>
+        {xmas ? "🎄" : "🎁"} <span className="hidden sm:inline">{xmas ? `Gana ${terms.referrer} clases` : `Invita a un amigo — gana ${terms.referrer}`}</span><span className="sm:hidden">Gana {terms.referrer} clases</span>
       </button>
 
       {open && modal(
-        "Invita a un amigo — gana 3",
-        <>Invita a un amigo: él recibe una clase de regalo al inscribirse
-        y tú ganas <strong>3 clases 1 a 1 gratis</strong>.</>,
+        xmas ? `🎄 Bono de Navidad: gana ${terms.referrer} clases` : `Invita a un amigo — gana ${terms.referrer}`,
+        xmas
+          ? <>Si tu amigo se inscribe en diciembre con tu enlace, tú recibes
+            <strong> {terms.referrer} clases extra</strong> y él {terms.friend}.
+            Válido hasta el {terms.endsLabel}.</>
+          : <>Invita a un amigo: él recibe una clase de regalo al inscribirse
+            y tú ganas <strong>{terms.referrer} clases 1 a 1 gratis</strong>.</>,
         () => setOpen(false),
       )}
 

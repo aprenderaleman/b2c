@@ -25,6 +25,9 @@ import { OnboardingMount } from "@/components/onboarding/OnboardingMount";
 import { getClubForStudent } from "@/lib/club";
 import { ClubSabadoCard } from "@/components/student/ClubSabadoCard";
 import { isClubOnlyStudent, isGroupPlanStudent } from "@/lib/club-only";
+import { ReferralPromoBanner } from "@/components/referrals/ReferralPromoBanner";
+import { referralTermsAt, referralShareText } from "@/lib/referral-promo";
+import { getOrCreateReferralCode, buildReferralLink } from "@/lib/referrals";
 
 export const dynamic = "force-dynamic";
 
@@ -115,6 +118,16 @@ export default async function StudentHome() {
   // abrir a mano con ?tour=1 para revisarlo, sin tocar el estado del alumno.
   const isRealStudent = session.user.role === "student";
 
+  // Bono de Navidad de referidos (Gelfis 2026-12-16): solo alumnos activos,
+  // en su sesión real y mientras dure la promo (se apaga sola el 31/12).
+  const refTerms = referralTermsAt();
+  const refCode = isRealStudent && refTerms.promo && student.active && student.subscription_status === "active"
+    ? await getOrCreateReferralCode(student.id).catch(() => null)
+    : null;
+  const refPromo = refCode && refTerms.endsLabel
+    ? { referrer: refTerms.referrer, friend: refTerms.friend, endsLabel: refTerms.endsLabel, shareText: referralShareText(buildReferralLink(refCode), refTerms) }
+    : null;
+
   // Dúo y Trío no tienen Garantía de Nivel: sin tarjeta.
   const sinGarantia = await isGroupPlanStudent(student.id).catch(() => false);
 
@@ -130,6 +143,8 @@ export default async function StudentHome() {
           Bienvenido a tu plataforma. Aquí está lo próximo.
         </p>
       </header>
+
+      {refPromo && <ReferralPromoBanner {...refPromo} />}
 
       {/* 🎁 Bono de clase de conversación gratis (convirtió <48h post-trial) */}
       {/* Banner oculto (Gelfis 2026-10-24); el bono sigue vivo en la ficha y en el saldo. */}

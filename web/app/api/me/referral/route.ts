@@ -4,6 +4,7 @@ import { getImpersonation } from "@/lib/impersonation";
 import { supabaseAdmin } from "@/lib/supabase";
 import { getOrCreateReferralCode, referralStats, buildReferralLink } from "@/lib/referrals";
 import { getAttendanceStreakForStudent } from "@/lib/attendance-streak";
+import { referralTermsAt } from "@/lib/referral-promo";
 
 /**
  * GET  /api/me/referral      → código (lazy) + link + contadores + victory
@@ -87,6 +88,7 @@ export async function GET() {
     converted_count: stats.converted_count,
     classes_earned:  stats.classes_earned,
     victory,
+    terms: referralTermsAt(),
   }, { headers: { "Cache-Control": "private, max-age=30" } });
 }
 
