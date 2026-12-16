@@ -648,7 +648,7 @@ export function subscriptionStatusEs(status: string): string {
 // `current_level` sigue siendo el NIVEL DEL CURSO (A1 para quien parte de
 // cero), por eso la entrada sale del nivel que declaró el lead.
 //   a1_a2         (32 clases = 1 curso) → A0 → A1  ·  A1 → A2 si ya sabía A1
-//   fluidez_total (3 cursos)            → A0 → B1  ·  A1 → B2 si ya sabía A1
+//   fluidez_total (3 cursos)            → A0/A1 → B1  ·  A2 → B2
 //   b1 / b2 / c1                         → current_level → meta (sin cambio)
 
 /** Extrae `german_level` del embed `lead:leads(...)` (objeto o array). */

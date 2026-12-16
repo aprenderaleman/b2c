@@ -15,7 +15,7 @@
  *   b1            → llega a B1 (curso B1) .......... 48 clases (antes 32 — fix Gelfis: Viajero+B1 = 8 meses)
  *   b2            → llega a B2 (curso B2) .......... 48 clases
  *   c1            → llega a C1 (curso C1) .......... 60 clases (antes 48, Gelfis 2026-12-16)
- *   fluidez_total → 3 niveles: A0→B1 o A1→B2 ....... 92 clases (solo quien empieza en el curso A1 o A2)
+ *   fluidez_total → 3 cursos: A1+A2+B1 o A2+B1+B2 .. 92 clases (solo quien empieza en el curso A1 o A2)
  * Un plan cubre 1 o 3 niveles, nunca 2. Los meses de suscripción se derivan
  * de las clases (redondeo hacia arriba) — el número de clases manda.
  */
@@ -64,9 +64,16 @@ export function fluidezDisponible(leadLevel: string | null | undefined): boolean
   return !/^(B1|B2|C1|C2)/.test((leadLevel ?? "").trim().toUpperCase());
 }
 
-/** Los 3 niveles de Fluidez Total según el punto de partida del lead. */
-export function fluidezRuta(leadLevel: string | null | undefined): { from: "A0" | "A1"; to: "B1" | "B2" } {
-  return knowsA1(leadLevel) ? { from: "A1", to: "B2" } : { from: "A0", to: "B1" };
+/**
+ * Los 3 cursos de Fluidez Total según el punto de partida (Gelfis
+ * 2026-12-16): de cero o con A1 → A1+A2+B1 (hasta B1); con A2 → A2+B1+B2
+ * (hasta B2).
+ */
+export function fluidezRuta(leadLevel: string | null | undefined): {
+  from: "A0" | "A1" | "A2"; to: "B1" | "B2"; cursos: string[];
+} {
+  if (/^A2/.test((leadLevel ?? "").trim().toUpperCase())) return { from: "A2", to: "B2", cursos: ["A2", "B1", "B2"] };
+  return { from: knowsA1(leadLevel) ? "A1" : "A0", to: "B1", cursos: ["A1", "A2", "B1"] };
 }
 
 /** Etiqueta de la meta para un lead concreto. */

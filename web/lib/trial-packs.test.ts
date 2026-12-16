@@ -38,13 +38,15 @@ describe("Fluidez Total", () => {
     expect(["A0", "A1", "A1-A2", "A2.1", null, "unsure"].every(fluidezDisponible)).toBe(true);
     expect(["B1", "B2", "B2+", "C1"].some(fluidezDisponible)).toBe(false);
   });
-  it("de cero a B1, o de A1 a B2, igual en la oferta y en la ficha", () => {
+  it("desde cero o A1 hasta B1, desde A2 hasta B2, igual en la oferta y en la ficha", () => {
     expect(goalLabelFor("fluidez_total", "A0")).toBe("Fluidez Total (A0→B1)");
-    expect(goalLabelFor("fluidez_total", "A1")).toBe("Fluidez Total (A1→B2)");
+    expect(goalLabelFor("fluidez_total", "A1")).toBe("Fluidez Total (A1→B1)");
+    expect(goalLabelFor("fluidez_total", "A1-A2")).toBe("Fluidez Total (A1→B1)");
+    expect(goalLabelFor("fluidez_total", "A2.1")).toBe("Fluidez Total (A2→B2)");
     expect(planRouteEs({ current_level: "A1", goal: "fluidez_total", lead_level: "A0" })).toBe("A0 → B1 (Fluidez Total)");
-    expect(planRouteEs({ current_level: "A2", goal: "fluidez_total", lead_level: "A1" })).toBe("A1 → B2 (Fluidez Total)");
+    expect(planRouteEs({ current_level: "A2", goal: "fluidez_total", lead_level: "A2" })).toBe("A2 → B2 (Fluidez Total)");
   });
-  it("la garantía mide el tramo correcto para quien entró sabiendo A1", () => {
-    expect(levelProgressFraction({ goal: "fluidez_total", currentLevel: "A2", consumed: 15, totalClasses: 92, leadLevel: "A1" })).toBeCloseTo(0.489, 2);
+  it("la garantía mide el tramo correcto para quien entró con A2", () => {
+    expect(levelProgressFraction({ goal: "fluidez_total", currentLevel: "A2", consumed: 15, totalClasses: 92, leadLevel: "A2" })).toBeCloseTo(0.489, 2);
   });
 });

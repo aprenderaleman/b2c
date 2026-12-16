@@ -27,7 +27,7 @@ const MONTH_NAMES = [
 
 // Meta = nivel con el que TERMINA el alumno (Gelfis 2026-12-11, caso
 // Jonathan/Sonia): a1_a2 son las 32 clases de UN curso → A1 si parte de
-// cero (A0), A2 si ya sabía A1. Fluidez Total = A0 → B1, o A1 → B2.
+// cero (A0), A2 si ya sabía A1. Fluidez Total = A0/A1 → B1, o A2 → B2.
 const GOAL_LABELS: Record<string, string> = {
   b1:            "B1",
   b2:            "B2",
