@@ -81,7 +81,7 @@ export function goalLabelFor(goalId: GoalId, leadLevel: string | null | undefine
   if (goalId === "a1_a2") return arranqueNivel(leadLevel);
   if (goalId === "fluidez_total") {
     const r = fluidezRuta(leadLevel);
-    return `Fluidez Total (${r.from}→${r.to})`;
+    return `Fluidez Total (${r.cursos[0]}→${r.to})`; // siempre 3 niveles: A1→B1 o A2→B2
   }
   return GOAL_LABELS[goalId];
 }

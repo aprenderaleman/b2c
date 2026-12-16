@@ -39,7 +39,7 @@ describe("Fluidez Total", () => {
     expect(["B1", "B2", "B2+", "C1"].some(fluidezDisponible)).toBe(false);
   });
   it("desde cero o A1 hasta B1, desde A2 hasta B2, igual en la oferta y en la ficha", () => {
-    expect(goalLabelFor("fluidez_total", "A0")).toBe("Fluidez Total (A0→B1)");
+    expect(goalLabelFor("fluidez_total", "A0")).toBe("Fluidez Total (A1→B1)");
     expect(goalLabelFor("fluidez_total", "A1")).toBe("Fluidez Total (A1→B1)");
     expect(goalLabelFor("fluidez_total", "A1-A2")).toBe("Fluidez Total (A1→B1)");
     expect(goalLabelFor("fluidez_total", "A2.1")).toBe("Fluidez Total (A2→B2)");

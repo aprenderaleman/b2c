@@ -44,7 +44,7 @@ Entre clases practicas con SCHULE y con Hans, tu asistente de alemán, a cualqui
 Y va con Garantía de Nivel por escrito: si asistes y haces tus ejercicios y no alcanzas tu nivel, seguimos contigo gratis hasta que lo logres.
 - {precios}
 - Clases del Club incluidas: 16 hasta A2 · 24 en B1 o B2 · 32 en C1 · 48 en Fluidez Total.
-- Fluidez Total: solo si empieza en el A1 o en el A2 (desde cero o A1 llega a B1; desde A2 llega a B2). Esa persona elige entre Arranque Alemania y Fluidez Total.
+- Fluidez Total: solo si empieza en el A1 o en el A2 (siempre 3 niveles: A1, A2 y B1, o A2, B1 y B2). Esa persona elige entre Arranque Alemania y Fluidez Total.
 
 # 5 · Precio y silencio
 Son [precio] € al mes. Sin permanencia: al terminar tu plan la suscripción se cierra sola.

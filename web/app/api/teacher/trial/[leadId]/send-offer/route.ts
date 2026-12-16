@@ -71,7 +71,7 @@ const nivelTxt = (g: GoalId, nivel: string | null) => {
   if (g === "a1_a2") return `meta: nivel ${arranqueNivel(nivel)}`;
   if (g !== "fluidez_total") return GOAL_NIVEL_TXT[g];
   const r = fluidezRuta(nivel);
-  return `meta: de ${r.from === "A0" ? "cero" : r.from} a ${r.to}`;
+  return `3 niveles: ${r.cursos[0]}, ${r.cursos[1]} y ${r.cursos[2]}`;
 };
 /** Nivel con el que termina: "Llegas a tu B1 en…". */
 const nivelFinal = (g: GoalId, nivel: string | null) => g === "fluidez_total" ? fluidezRuta(nivel).to : shortLabel(g, nivel);
