@@ -52,7 +52,7 @@ export async function GET() {
     if (t && st.subscription_status === "active") studentsOf[t] = (studentsOf[t] ?? 0) + 1;
   }
 
-  const ritmoLabel: Record<number, string> = { 6: "Viajero", 8: "Estándar", 12: "Intensivo", 16: "VIP" };
+  const ritmoLabel: Record<number, string> = { 4: "Starter", 6: "Viajero", 8: "Estándar", 12: "Intensivo", 16: "VIP" };
   const ritmo = (cpm: number | null, type: string) =>
     type !== "monthly_subscription" ? "Pack" : (ritmoLabel[cpm ?? 0] ?? "Suscripción");
   const estado: Record<string, string> = { active: "activo", paused: "en pausa", cancelled: "baja", expired: "terminó" };

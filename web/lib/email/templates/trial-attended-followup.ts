@@ -28,7 +28,7 @@ export type TrialAttendedFollowupVars = {
   closerName?: string;
   /** Detalle del plan (closer), una línea por dato con su emoji. */
   planLines?: string[];
-  /** Plan Club (145 €/mes): copy propio, sin profe, sin bono ni garantía. */
+  /** Plan Club (95 €/mes): copy propio, sin profe, sin bono ni garantía. */
   planClub?: boolean;
   /** true → no mencionar el Club de conversación (Pack Kids). */
   sinClub?: boolean;
@@ -51,7 +51,7 @@ const CLUB_LINE = "Todos los sábados tienes el Club de conversación: una clase
 const CLUB_BULLET_HTML = "<strong>Club de conversación</strong>: una clase grupal cada sábado, incluida en tu plan";
 const CLUB_BULLET_TEXT = "Club de conversación: una clase grupal cada sábado, incluida en tu plan";
 
-/** Enlace del Plan Club (145 €/mes): sin profe, sin bono y sin garantía. */
+/** Enlace del Plan Club (95 €/mes): sin profe, sin bono y sin garantía. */
 function renderESPlanClub(v: TrialAttendedFollowupVars): RenderedEmail {
   const name = escapeHtml(v.leadName);
   const closer = (v.closerName ?? "").trim();

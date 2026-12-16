@@ -19,7 +19,7 @@ const Body = z.object({
   ]),
   preview: z.boolean().optional(),
   // VIP Express retirado de la venta (Gelfis 2026-12-12).
-  ritmoId: z.enum(["viajero", "estandar", "intensivo"]).optional(),
+  ritmoId: z.enum(["starter", "viajero", "estandar", "intensivo"]).optional(),
   goalId: z.string().optional(),
   fecha: z.string().optional(),
   nota: z.string().max(1000).optional(),
@@ -78,7 +78,7 @@ export async function POST(
     closerId,
     leadId,
     action: parsed.data.action,
-    ritmoId: parsed.data.ritmoId as "viajero" | "estandar" | "intensivo" | "vip_express" | undefined,
+    ritmoId: parsed.data.ritmoId as "starter" | "viajero" | "estandar" | "intensivo" | "vip_express" | undefined,
     goalId: parsed.data.goalId,
     fecha: parsed.data.fecha,
     nota: parsed.data.nota,

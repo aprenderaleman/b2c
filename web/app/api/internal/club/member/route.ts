@@ -86,7 +86,7 @@ async function attributePlanClubSale(email: string, studentId: string, fullName:
     const bonoCents = teacherId ? await registerBonoPlanClub({ teacherId, studentId, studentName: fullName }) : 0;
     await sb.from("lead_timeline").insert({
       lead_id: l.id, type: "agent_note", author: "system",
-      content: `🗣️ Pagó el Plan Club (145 €/mes) y ya tiene cuenta en la plataforma${bonoCents ? ` · bono de ${bonoCents / 100} € para el profe que envió el enlace` : ""}`,
+      content: `🗣️ Pagó el Plan Club (95 €/mes) y ya tiene cuenta en la plataforma${bonoCents ? ` · bono de ${bonoCents / 100} € para el profe que envió el enlace` : ""}`,
       metadata: { kind: "plan_club_paid", student_id: studentId, teacher_id: teacherId, bono_cents: bonoCents },
     });
     return { bonoCents };
@@ -191,7 +191,7 @@ export async function POST(req: NextRequest) {
   await createAdminNotification({
     type: "plan_club_alta", severity: "info",
     title: "Nuevo estudiante del Plan Club",
-    body: `${fullName} (${email}) entró con el Plan Club (145 €/mes): Club, SCHULE y Hans. Sin clases privadas ni garantía.`,
+    body: `${fullName} (${email}) entró con el Plan Club (95 €/mes): Club, SCHULE y Hans. Sin clases privadas ni garantía.`,
     action_url: "/admin/estudiantes", dedupeHours: false,
   }).catch(() => null);
 

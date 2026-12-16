@@ -1,7 +1,7 @@
 import { supabaseAdmin } from "./supabase";
 
 /**
- * Plan Club (145 €/mes · "Schule + Hans + Club", plan Habla de SCHULE).
+ * Plan Club (95 €/mes · "Schule + Hans + Club", plan Habla de SCHULE).
  * El alumno paga en el Stripe de SCHULE y SCHULE lo da de alta aquí vía
  * POST /api/internal/club/member con conversion_source = 'schule_habla'
  * y 0 clases. Reglas (Gelfis 2026-12-12): sin Garantía de Nivel, sin

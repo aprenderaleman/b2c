@@ -305,7 +305,7 @@ export async function sendOfferInitialMessages(leadId: string, ctx: {
   closerName?: string;
   /** Detalle del plan (closer): una línea por dato. */
   planLines?: string[];
-  /** Plan Club (145 €/mes): copy propio, WhatsApp + email, sin bono ni +24 h. */
+  /** Plan Club (95 €/mes): copy propio, WhatsApp + email, sin bono ni +24 h. */
   planClub?: boolean;
 }): Promise<{ waOk: boolean; emailOk: boolean; reason?: string }> {
   const sb = supabaseAdmin();

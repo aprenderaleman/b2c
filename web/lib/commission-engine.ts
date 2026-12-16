@@ -101,14 +101,14 @@ export async function registerCommission(opts: RegisterOpts): Promise<number> {
  */
 /**
  * Ritmo/pago → clave de config del bono. Decisión Gelfis 2026-09-27: el
- * bono escala con lo que vende el profe (Viajero 25 · Estándar 35 ·
+ * bono escala con lo que vende el profe (Starter 15 · Viajero 25 · Estándar 35 ·
  * Intensivo 50 · VIP Express 75 · pago único 150). `bono_cierre_cents`
  * queda como fallback si el ritmo no se reconoce.
  */
 export function bonoCierreKey(ritmo: string | null | undefined, tipoPago: string | null | undefined): string {
   if (tipoPago && tipoPago !== "suscripcion") return "pago_unico";
   const r = (ritmo ?? "").toLowerCase().replace(/[\s-]+/g, "_");
-  if (r === "viajero" || r === "estandar" || r === "intensivo" || r === "vip_express") return r;
+  if (r === "starter" || r === "viajero" || r === "estandar" || r === "intensivo" || r === "vip_express") return r;
   return "default";
 }
 

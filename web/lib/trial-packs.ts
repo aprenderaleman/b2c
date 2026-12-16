@@ -3,7 +3,7 @@
  * prueba.
  *
  * Dos modalidades:
- *   1. Suscripciones mensuales — 4 ritmos × 5 metas = 20 combos.
+ *   1. Suscripciones mensuales — 5 ritmos × 5 metas = 25 combos.
  *      URL = ritmo.baseUrl + ?client_reference_id=<goal.refId>
  *   2. Pagos únicos por meta — 5 opciones con URL directa.
  *   3. Kids — pack especial con pago único / flexible.
@@ -22,7 +22,7 @@
 
 // ── Ritmos (suscripciones mensuales) ─────────────────────────────────
 
-export type RitmoId = "viajero" | "estandar" | "intensivo" | "vip_express";
+export type RitmoId = "starter" | "viajero" | "estandar" | "intensivo" | "vip_express";
 export type GoalId  = "a1_a2" | "b1" | "b2" | "c1" | "fluidez_total";
 
 export const GOAL_CLASSES: Record<GoalId, number> = {
@@ -87,6 +87,15 @@ function withGoals(r: RitmoBase): Ritmo {
 }
 
 export const RITMOS: Ritmo[] = [
+  // Starter (Gelfis 2026-12-16): mismas condiciones que el resto, 4 clases/mes.
+  withGoals({
+    id: "starter",
+    name: "Starter",
+    emoji: "🌱",
+    pricePerMonth: 195,
+    classesPerMonth: 4,
+    baseUrl: "https://buy.stripe.com/8x2aEQaPr6Ly5JRd9t0co1z",
+  }),
   withGoals({
     id: "viajero",
     name: "Viajero",
@@ -170,7 +179,7 @@ export function buildSubscriptionUrl(ritmo: Ritmo, goal: GoalDetail): string {
 // ── Backward-compat types used by attended API, compensation, etc. ──
 
 export type PackId =
-  | "viajero" | "estandar" | "intensivo" | "vip_express"
+  | "starter" | "viajero" | "estandar" | "intensivo" | "vip_express"
   | "a1_a2" | "b1" | "b2" | "c1" | "fluidez_total"
   | "kids";
 

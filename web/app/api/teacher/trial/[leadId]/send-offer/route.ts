@@ -92,7 +92,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ leadId:
   if (!category) return NextResponse.json({ error: "missing_category" }, { status: 400 });
 
   // ── Plan Club (Gelfis 2026-12-12) ───────────────────────────────────
-  // Opción secundaria: Club + SCHULE + HANS por 145 €/mes, sin clases
+  // Opción secundaria: Club + SCHULE + HANS por 95 €/mes, sin clases
   // privadas ni garantía. El enlace es el Payment Link de SCHULE (plan
   // Habla); SCHULE cobra y da de alta al estudiante. No se guarda en
   // ofertas_enviadas: no hay clases que contratar y así un pago posterior

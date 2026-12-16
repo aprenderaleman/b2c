@@ -61,9 +61,9 @@ Te envío el enlace ahora mismo y me quedo contigo mientras lo abres, por si tie
 # 8 · Objeciones
 ## «Es caro» / «no me alcanza»
 «Te entiendo. ¿Es el total o la cuota de cada mes?»
-- Si es la cuota: baja un ritmo (de Estándar a Viajero). Mismo profe, misma garantía, llega un poco después.
+- Si es la cuota: baja un ritmo (de Estándar a Viajero, y de Viajero a Starter). Mismo profe, misma garantía, llega un poco después.
 - Si son dos o tres personas: Dúo o Trío.
-- Solo si todo lo anterior es un no: Plan Club (145 €/mes, sin clases privadas ni garantía).
+- Solo si todo lo anterior es un no: Plan Club (95 €/mes, sin clases privadas ni garantía).
 - Nunca descuentos. El precio no se toca.
 
 ## «Lo tengo que pensar»

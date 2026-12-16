@@ -47,6 +47,7 @@ function metaLabelFor(metaKey: string, rawMeta: string | null, nivelInicial: str
 }
 
 const RITMO_LABELS: Record<string, string> = {
+  starter:     "Starter",
   viajero:     "Viajero",
   estandar:    "Estándar",
   intensivo:   "Intensivo",

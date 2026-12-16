@@ -1,15 +1,15 @@
 /**
  * Plan Club (Gelfis 2026-12-12): opción secundaria para quien no puede
  * pagar un plan con clases privadas. Club de conversación + SCHULE + HANS
- * por 145 €/mes, se cancela cuando el estudiante quiera. SIN clases
+ * por 95 €/mes (145 € hasta el 2026-12-16), se cancela cuando el estudiante quiera. SIN clases
  * privadas y SIN Garantía de Nivel. Se cobra con el Payment Link del plan
  * "Habla" de SCHULE; SCHULE da de alta al estudiante aquí
  * (POST /api/internal/club/member).
  */
 export const PLAN_CLUB = {
   name: "Plan Club",
-  priceMonth: 145,
-  url: "https://buy.stripe.com/6oU8wI0aN4Dqegn9Xh0co1v",
+  priceMonth: 95,
+  url: "https://buy.stripe.com/6oUdR2cXz0na1tB2uP0co1y",
 } as const;
 
 /**

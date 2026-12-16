@@ -272,7 +272,7 @@ export async function isCatalogActive(): Promise<boolean> {
 import { GOAL_CLASSES, GOAL_LABELS, type RitmoId, type GoalId, type GoalDetail, type Ritmo, type OneTimePack, KIDS_PACK } from "./trial-packs";
 
 const RITMO_EMOJI: Record<string, string> = {
-  viajero: "🌍", estandar: "⭐", intensivo: "🚀", vip_express: "👑",
+  starter: "🌱", viajero: "🌍", estandar: "⭐", intensivo: "🚀", vip_express: "👑",
 };
 
 function planToRitmo(plan: CatalogPlan): Ritmo {

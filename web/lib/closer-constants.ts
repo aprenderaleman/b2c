@@ -141,6 +141,7 @@ export type RitmoOption = {
 };
 
 export const RITMOS: RitmoOption[] = [
+  { id: "starter", name: "Starter", emoji: "\u{1f331}", pricePerMonth: 195 },
   { id: "viajero", name: "Viajero", emoji: "\u{1f30d}", pricePerMonth: 290 },
   { id: "estandar", name: "Estandar", emoji: "⭐", pricePerMonth: 390 },
   { id: "intensivo", name: "Intensivo", emoji: "\u{1f525}", pricePerMonth: 560 },

@@ -463,6 +463,7 @@ export function CloserLeadDetail({
 }
 
 const RITMO_LABEL: Record<string, string> = {
+  starter: "🌱 Starter (195 €/mes)",
   viajero: "🌍 Viajero (290 €/mes)",
   estandar: "⭐ Estándar (390 €/mes)",
   intensivo: "🔥 Intensivo (560 €/mes)",
