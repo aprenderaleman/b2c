@@ -43,7 +43,7 @@ Además, todos los sábados tienes el Club de conversación para soltarte a habl
 Entre clases practicas con SCHULE y con Hans, tu asistente de alemán, a cualquier hora.
 Y va con Garantía de Nivel por escrito: si asistes y haces tus ejercicios y no alcanzas tu nivel, seguimos contigo gratis hasta que lo logres.
 - {precios}
-- Clases del Club incluidas: 16 hasta A2 · 24 en B1, B2 o C1 · 48 en Fluidez Total.
+- Clases del Club incluidas: 16 hasta A2 · 24 en B1 o B2 · 32 en C1 · 48 en Fluidez Total.
 
 # 5 · Precio y silencio
 Son [precio] € al mes. Sin permanencia: al terminar tu plan la suscripción se cierra sola.

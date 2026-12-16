@@ -14,7 +14,7 @@
  *   a1_a2         → llega a A2 ..................... 32 clases
  *   b1            → llega a B1 (curso B1) .......... 48 clases (antes 32 — fix Gelfis: Viajero+B1 = 8 meses)
  *   b2            → llega a B2 (curso B2) .......... 48 clases
- *   c1            → llega a C1 .................... 48 clases
+ *   c1            → llega a C1 (curso C1) .......... 60 clases (antes 48, Gelfis 2026-12-16)
  *   fluidez_total → 3 niveles (A1 → B1) ............ 92 clases
  * Un plan cubre 1 o 3 niveles, nunca 2. Los meses de suscripción se derivan
  * de las clases (redondeo hacia arriba) — el número de clases manda.
@@ -29,7 +29,7 @@ export const GOAL_CLASSES: Record<GoalId, number> = {
   a1_a2:         32,
   b1:            48,
   b2:            48,
-  c1:            48,
+  c1:            60,
   fluidez_total: 92,
 };
 
@@ -151,8 +151,8 @@ export const ONE_TIME_PACKS: OneTimePack[] = [
   { id: "a1_a2",         name: "A2 Arranque Alemania",     classes: GOAL_CLASSES.a1_a2,         priceCents: 142_000, url: "https://buy.stripe.com/fZu4gsaPr9XKc8f9Xh0co1k" },
   { id: "b1",            name: "B1 Tu B1 Garantizado",     classes: GOAL_CLASSES.b1,            priceCents: 206_000, url: "https://buy.stripe.com/dRmeV64r32vi0px5H10co1l" },
   { id: "b2",            name: "B2 Nivel Avanzado",        classes: GOAL_CLASSES.b2,            priceCents: 206_000, url: "https://buy.stripe.com/6oU8wI2iV6Lygov2uP0co1m" },
-  { id: "c1",            name: "C1 Nivel Profesional",     classes: GOAL_CLASSES.c1,            priceCents: 249_000, url: "https://buy.stripe.com/cNieV66zb0nagov4CX0co1n" },
-  { id: "fluidez_total", name: "Fluidez Total (A1→B1)",    classes: GOAL_CLASSES.fluidez_total, priceCents: 359_000, url: "https://buy.stripe.com/bJe6oA8Hj6Ly0pxb1l0co1o" },
+  { id: "c1",            name: "C1 Nivel Profesional",     classes: GOAL_CLASSES.c1,            priceCents: 275_000, url: "https://buy.stripe.com/14AeV69Ln2vi5JR2uP0co1p" },
+  { id: "fluidez_total", name: "Fluidez Total (A1→B1)",    classes: GOAL_CLASSES.fluidez_total, priceCents: 412_000, url: "https://buy.stripe.com/aFaaEQ3mZ7PC2xF5H10co1q" },
 ];
 
 // ── Kids ─────────────────────────────────────────────────────────────
