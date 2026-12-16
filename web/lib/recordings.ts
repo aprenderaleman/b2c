@@ -204,7 +204,7 @@ export async function getLeadTeacherRecordings(myTeacherId: string): Promise<Lea
     .eq("active", true)
     .eq("users.active", true);
 
-  const ALLOWED_NAMES = ["sabine", "simon", "veronica", "sina", "nefi"];  // nefi: Gelfis 2026-12-09
+  const ALLOWED_NAMES = ["sabine", "simon", "veronica", "sina", "nefi", "myriam"];  // nefi: Gelfis 2026-12-09 · myriam: 2026-12-16
   const otherTeacherIds = ((teachers ?? []) as Array<{
     id: string; users: { full_name: string; role: string } | Array<{ full_name: string; role: string }> | null;
   }>)
