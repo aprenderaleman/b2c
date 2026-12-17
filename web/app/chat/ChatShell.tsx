@@ -430,6 +430,13 @@ function ActiveChat({ chat, currentUserId, chats, onChange, onBack }: {
   );
 }
 
+const EMOJI_GROUPS: Array<{ label: string; emojis: string[] }> = [
+  { label: "Caras", emojis: ["😀","😃","😄","😁","😆","😅","😂","🤣","😊","🙂","😉","😍","🥰","😘","😎","🤓","🤔","🤗","😌","😴","😮","🥲","😬","🙃","😢","😭","😤","😡","🥳","🤩","😇","🫡"] },
+  { label: "Gestos", emojis: ["👍","👎","👏","🙌","🙏","💪","👋","🤝","✌️","🤞","👌","☝️","👀","🫶","✋","🤙"] },
+  { label: "Corazones", emojis: ["❤️","🧡","💛","💚","💙","💜","🤍","💯"] },
+  { label: "Clase", emojis: ["📚","📖","✏️","📝","🎓","🗣️","🎧","💻","📅","⏰","✅","❌","⭐","🔥","🎉","🎁","☕","🍺","🥨","🇩🇪","🇦🇹","🇨🇭","🇪🇸","🌎"] },
+];
+
 function Composer({ chatId, onSent }: { chatId: string; onSent: () => void }) {
   const [text,      setText]      = useState("");
   const [attaching, setAttaching] = useState(false);
@@ -446,6 +453,33 @@ function Composer({ chatId, onSent }: { chatId: string; onSent: () => void }) {
     el.style.height = "auto";
     el.style.height = Math.min(el.scrollHeight, 240) + "px";
   }, [text]);
+
+  // ── Selector de emojis: inserta en la posición del cursor ──
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const emojiRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!emojiOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (emojiRef.current && !emojiRef.current.contains(e.target as Node)) setEmojiOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setEmojiOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [emojiOpen]);
+  const insertEmoji = (emoji: string) => {
+    const el = taRef.current;
+    const start = el?.selectionStart ?? text.length;
+    const end   = el?.selectionEnd ?? text.length;
+    const next  = text.slice(0, start) + emoji + text.slice(end);
+    setText(next);
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      const pos = start + emoji.length;
+      el.setSelectionRange(pos, pos);
+    });
+  };
 
   // ── Corrector gramatical es/de automático (LanguageTool vía /api/chat/grammar) ──
   type GMatch = { offset: number; length: number; message: string; short: string; replacement: string | null; rule: string; category: string };
@@ -693,6 +727,45 @@ function Composer({ chatId, onSent }: { chatId: string; onSent: () => void }) {
             disabled={attaching}
           />
         </label>
+        <div ref={emojiRef} className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setEmojiOpen(o => !o)}
+            className="inline-flex items-center justify-center h-10 w-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-lg hover:bg-slate-50 dark:hover:bg-slate-700"
+            aria-label="Insertar emoji"
+            aria-expanded={emojiOpen}
+            title="Emojis"
+          >
+            🙂
+          </button>
+          {emojiOpen && (
+            <div
+              role="dialog"
+              aria-label="Emojis"
+              className="absolute bottom-12 left-0 z-30 w-72 max-w-[calc(100vw-2rem)] max-h-72 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 shadow-lg"
+            >
+              {EMOJI_GROUPS.map(g => (
+                <div key={g.label} className="mb-1.5 last:mb-0">
+                  <div className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{g.label}</div>
+                  <div className="grid grid-cols-8 gap-0.5">
+                    {g.emojis.map(e => (
+                      <button
+                        key={e}
+                        type="button"
+                        onMouseDown={(ev) => ev.preventDefault()}
+                        onClick={() => insertEmoji(e)}
+                        className="h-8 w-8 rounded-lg text-xl leading-none hover:bg-slate-100 dark:hover:bg-slate-800"
+                        aria-label={`Insertar ${e}`}
+                      >
+                        {e}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
         <textarea
           ref={taRef}
           value={text}
@@ -915,14 +988,50 @@ function Linkify({ text, mine }: { text: string; mine: boolean }) {
  * cabecera (sale "0:00" y no se puede adelantar): al cargar se salta al
  * final para que el navegador la calcule y se vuelve al inicio.
  */
+const VOICE_RATES = [1, 1.5, 2] as const;
+
 function VoicePlayer({ src }: { src: string }) {
   const ref = useRef<HTMLAudioElement | null>(null);
+  const [rate, setRate] = useState<number>(() => {
+    if (typeof window === "undefined") return 1;
+    const v = Number(window.localStorage.getItem("chat_voice_rate"));
+    return (VOICE_RATES as readonly number[]).includes(v) ? v : 1;
+  });
+  useEffect(() => { if (ref.current) ref.current.playbackRate = rate; }, [rate]);
   const onMeta = () => {
     const a = ref.current;
-    if (!a || Number.isFinite(a.duration)) return;
+    if (!a) return;
+    a.playbackRate = rate;
+    if (Number.isFinite(a.duration)) return;
     const reset = () => { a.removeEventListener("timeupdate", reset); a.currentTime = 0; };
     a.addEventListener("timeupdate", reset);
     a.currentTime = 1e101;
   };
-  return <audio ref={ref} src={src} controls preload="metadata" onLoadedMetadata={onMeta} className="w-64 max-w-full" />;
+  const cycle = () => {
+    const next = VOICE_RATES[(VOICE_RATES.indexOf(rate as typeof VOICE_RATES[number]) + 1) % VOICE_RATES.length];
+    setRate(next);
+    try { window.localStorage.setItem("chat_voice_rate", String(next)); } catch { /* sin almacenamiento */ }
+  };
+  return (
+    <div className="flex items-center gap-1.5">
+      <audio
+        ref={ref}
+        src={src}
+        controls
+        preload="metadata"
+        onLoadedMetadata={onMeta}
+        onPlay={() => { if (ref.current) ref.current.playbackRate = rate; }}
+        className="w-64 max-w-full"
+      />
+      <button
+        type="button"
+        onClick={cycle}
+        className="shrink-0 rounded-full bg-slate-200/80 dark:bg-slate-700 px-2 py-1 text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-600"
+        aria-label={`Velocidad de reproducción: ${rate}x. Pulsa para cambiarla`}
+        title="Cambiar velocidad"
+      >
+        {String(rate).replace(".", ",")}×
+      </button>
+    </div>
+  );
 }
