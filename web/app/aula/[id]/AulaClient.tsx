@@ -21,10 +21,11 @@ import {
   useLocalParticipant,
   useDisconnectButton,
   useStartAudio,
+  useRoomContext,
   type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react";
 import type { LocalUserChoices } from "@livekit/components-core";
-import { RoomEvent, Track, ParticipantEvent, DisconnectReason, type Participant } from "livekit-client";
+import { RoomEvent, Track, ParticipantEvent, DisconnectReason, ParticipantKind, type Participant, type RemoteParticipant } from "livekit-client";
 import { VirtualBackgroundButton, BRAND_IMAGES, BG_LABELS, type BgMode } from "./VirtualBackgroundButton";
 // Pizarra eliminada del aula y del repo (Gelfis 2026-10-14) — sustituida
 // por el botón "Documentos de Apuntes" (ApuntesDocButton).
@@ -447,6 +448,7 @@ export function AulaClient(p: Props) {
           </div>
         </div>
         <RoomAudioRenderer />
+        <JoinChime />
         {leadListenOnly && <LeadAutoAudio />}
         {p.isHost && <HostTeardown classId={p.classId} backHref={p.backHref} />}
         {p.isHost && <RecordingAutoStart classId={p.classId} />}
@@ -706,6 +708,92 @@ function LeadLeaveButton() {
       Salir
     </button>
   );
+}
+
+/**
+ * Tono de aviso cuando alguien entra al aula (petición de Jonathan,
+ * 2026-12-18): el profe espera al alumno en otra pestaña y no se entera
+ * hasta que le dicen "hola". Suena un "ding-dong" corto (Web Audio, sin
+ * archivo) y, si la pestaña está en segundo plano, el título parpadea
+ * con "🔔 Nombre entró al aula" hasta que vuelves a ella.
+ * No suena por la grabación (egress) ni por agentes.
+ */
+function JoinChime() {
+  const room = useRoomContext();
+  const ctxRef = useRef<AudioContext | null>(null);
+
+  useEffect(() => {
+    // El navegador solo deja sonar audio tras un gesto del usuario: ya
+    // hubo uno (botón de entrar), pero si el contexto queda suspendido se
+    // reanuda en el siguiente clic o tecla.
+    const unlock = () => {
+      try {
+        if (!ctxRef.current) {
+          const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+          if (AC) ctxRef.current = new AC();
+        }
+        void ctxRef.current?.resume();
+      } catch { /* sin audio */ }
+    };
+    unlock();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+
+    const play = () => {
+      const ctx = ctxRef.current;
+      if (!ctx) return;
+      void ctx.resume().catch(() => {});
+      const t0 = ctx.currentTime + 0.02;
+      const note = (freq: number, start: number, dur: number) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.25, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + dur + 0.05);
+      };
+      note(880, t0, 0.35);        // A5
+      note(1318.5, t0 + 0.18, 0.5); // E6
+    };
+
+    const baseTitle = document.title;
+    let flash: ReturnType<typeof setInterval> | null = null;
+    const stopFlash = () => {
+      if (flash) { clearInterval(flash); flash = null; }
+      document.title = baseTitle;
+    };
+    const onVisible = () => { if (!document.hidden) stopFlash(); };
+    document.addEventListener("visibilitychange", onVisible);
+
+    const onJoin = (p: RemoteParticipant) => {
+      if (p.kind === ParticipantKind.EGRESS || p.kind === ParticipantKind.AGENT) return;
+      play();
+      if (document.hidden) {
+        const msg = `🔔 ${p.name || "Alguien"} entró al aula`;
+        stopFlash();
+        let on = true;
+        document.title = msg;
+        flash = setInterval(() => { on = !on; document.title = on ? msg : baseTitle; }, 1000);
+      }
+    };
+    room.on(RoomEvent.ParticipantConnected, onJoin);
+
+    return () => {
+      room.off(RoomEvent.ParticipantConnected, onJoin);
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      document.removeEventListener("visibilitychange", onVisible);
+      stopFlash();
+      void ctxRef.current?.close().catch(() => {});
+      ctxRef.current = null;
+    };
+  }, [room]);
+
+  return null;
 }
 
 function LeadAutoAudio() {
