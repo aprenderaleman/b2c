@@ -3,7 +3,9 @@ import { sendAcademyWelcomeChat } from "./welcome-chat";
 import { getTeacherById } from "./academy";
 import { createNotification } from "./notifications";
 import { createStudentNotesDoc, getTeacherEmail } from "./google-docs";
-import { ensureDirectChat } from "./chat";
+import { ensureDirectChat, sendMessage } from "./chat";
+import { ACADEMY_CHAT_EMAIL } from "./chat-display";
+import { RITMOS } from "./trial-packs";
 
 export type ConversionScenario = "E1" | "E2" | "E3";
 
@@ -51,14 +53,14 @@ export async function runPostConversionFlow(opts: PostConversionOpts): Promise<v
   switch (scenario) {
     case "E1":
       if (opts.trialTeacherId) {
-        await notifyTeacherOfConversion(opts.trialTeacherId, opts.leadName, opts.packLabel, "E1");
+        await notifyTeacherOfConversion(opts.trialTeacherId, opts.leadName, opts.packLabel, "E1", opts.studentId);
         await setupStudentWithTeacher(sb, opts.studentId, opts.leadName, opts.trialTeacherId, "trial_teacher");
       }
       break;
 
     case "E2":
       if (opts.trialTeacherId) {
-        await notifyTeacherOfConversion(opts.trialTeacherId, opts.leadName, opts.packLabel, "E2");
+        await notifyTeacherOfConversion(opts.trialTeacherId, opts.leadName, opts.packLabel, "E2", opts.studentId);
         await setupStudentWithTeacher(sb, opts.studentId, opts.leadName, opts.trialTeacherId, "trial_teacher");
       }
       break;
@@ -160,31 +162,89 @@ async function notifyTeacherOfConversion(
   teacherId: string,
   leadName: string,
   packLabel: string,
-  scenario: ConversionScenario,
+  _scenario: ConversionScenario,
+  studentId: string,
 ): Promise<void> {
   const teacher = await getTeacherById(teacherId);
   if (!teacher) return;
 
-  const isE2 = scenario === "E2";
-  const commissionNote = isE2
-    ? "Recibes 50% comision de precalificacion"
-    : "Recibes comision completa";
-
-  const title = `${leadName} se inscribio!`;
-  const body = `${packLabel} · ${commissionNote}. CONTACTA HOY para coordinar horarios.`;
-
+  // Gelfis 2026-12-20: sin comisión en el aviso (el texto del sistema
+  // antiguo "50 % de precalificación" confundía a los profes).
   await createNotification({
     user_id: teacher.user_id,
     type: "student_converted",
-    title,
-    body,
-    link: "/profesor/estudiantes",
+    title: `${leadName} se inscribio!`,
+    body: `${packLabel}. CONTACTA HOY para coordinar horarios.`,
+    link: `/profesor/estudiantes/${studentId}`,
   }).catch(e => console.error("[post-conversion] notification failed:", e));
 
+  // Gelfis 2026-12-20: además de la campana, Stiv le escribe por chat.
+  await sendTeacherConversionChat(teacher, leadName, packLabel, studentId)
+    .catch(e => console.error("[post-conversion] teacher chat failed:", e instanceof Error ? e.message : e));
+
   // Sin WhatsApp al profe (Gelfis 2026-11-21): con profes y alumnos la
-  // comunicación es dentro de la plataforma. El aviso por WA salía por el
-  // único número conectado (v6, el del setter, en calentamiento), a
-  // cualquier hora y sin contar en su tope diario.
+  // comunicación es dentro de la plataforma.
+}
+
+function goalLabel(goal: string | null | undefined): string | null {
+  if (!goal) return null;
+  if (/^[abc][12]$/i.test(goal)) return goal.toUpperCase();
+  const t = goal.replace(/_/g, " ");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/**
+ * Mensaje de chat de Stiv al profe cuando se le inscribe un alumno.
+ * Idempotente: un solo aviso por alumno (marcador en el texto: la ficha).
+ */
+async function sendTeacherConversionChat(
+  teacher: { user_id: string; full_name?: string | null },
+  leadName: string,
+  packLabel: string,
+  studentId: string,
+): Promise<void> {
+  const sb = supabaseAdmin();
+  const { data: admin } = await sb.from("users").select("id").eq("email", ACADEMY_CHAT_EMAIL).maybeSingle();
+  const adminId = (admin as { id: string } | null)?.id;
+  if (!adminId || adminId === teacher.user_id) return;
+
+  const { data: stu } = await sb.from("students")
+    .select("classes_per_month, goal").eq("id", studentId).maybeSingle();
+  const st = (stu ?? {}) as { classes_per_month?: number | null; goal?: string | null };
+
+  const ritmoId = packLabel.split("·")[0]?.trim().toLowerCase();
+  const ritmo = RITMOS.find(r => r.id === ritmoId);
+  const planParts = [
+    ritmo ? `Plan ${ritmo.name}` : null,
+    st.classes_per_month ? `${st.classes_per_month} clases al mes` : null,
+    goalLabel(st.goal) ? `meta ${goalLabel(st.goal)}` : null,
+  ].filter(Boolean);
+
+  const baseUrl = (process.env.PLATFORM_URL ?? "https://b2c.aprender-aleman.de").replace(/\/$/, "");
+  const fichaUrl = `${baseUrl}/profesor/estudiantes/${studentId}`;
+  const profe = (teacher.full_name ?? "").trim().split(/\s+/)[0] || "";
+  const alumno = leadName.trim().split(/\s+/)[0] || leadName;
+
+  const chatId = await ensureDirectChat(teacher.user_id, adminId);
+  const { data: prev } = await sb.from("messages").select("id")
+    .eq("chat_id", chatId).eq("author_id", adminId).eq("deleted", false)
+    .ilike("content", `%${fichaUrl}%`).limit(1);
+  if ((prev ?? []).length > 0) return;
+
+  const text = [
+    `¡Hola${profe ? ` ${profe}` : ""}! 🎉`,
+    ``,
+    `${alumno} se acaba de inscribir contigo:`,
+    ...(planParts.length ? [`📚 ${planParts.join(" · ")}`] : []),
+    ``,
+    `Escríbele hoy por aquí para agendar su primera clase 🙌`,
+    ``,
+    `👉 Su ficha: ${fichaUrl}`,
+    ``,
+    `— Stiv, Aprender-Aleman.de`,
+  ].join("\n");
+
+  await sendMessage({ chatId, authorId: adminId, content: text });
 }
 
 async function assignBestTeacherToStudent(
@@ -204,7 +264,7 @@ async function assignBestTeacherToStudent(
   }).eq("id", studentId);
 
   await setupStudentWithTeacher(sb, studentId, leadName, bestTeacherId, "auto_assigned");
-  await notifyTeacherOfConversion(bestTeacherId, leadName, packLabel, "E3");
+  await notifyTeacherOfConversion(bestTeacherId, leadName, packLabel, "E3", studentId);
 }
 
 async function findBestTeacherForStudent(
