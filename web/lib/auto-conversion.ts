@@ -379,20 +379,16 @@ async function registerConversionExtras({
   }).then(() => {}, () => {});
 }
 
+/**
+ * ¿El closer trabajó este lead? Solo cuenta lo que él mismo registró (una
+ * llamada, un mensaje o una nota en los últimos 30 días). Tenerlo asignado
+ * por rotación no basta. Antes también contaba "una cadena activa", y la
+ * cadena de bienvenida arranca justo al pagar: toda venta con closer
+ * asignado salía como E2, con media comisión y sin bono para el profe
+ * (caso Cynthia/Sina, 2026-12-19).
+ */
 async function isCloserAttribution(leadId: string, closerId: string): Promise<boolean> {
   const sb = supabaseAdmin();
-
-  // lead_chains no tiene columna status: una cadena está activa mientras
-  // completed_at sea NULL (mismo criterio que chain-engine y el índice).
-  const { data: activeChain } = await sb
-    .from("lead_chains")
-    .select("id")
-    .eq("lead_id", leadId)
-    .is("completed_at", null)
-    .limit(1)
-    .maybeSingle();
-
-  if (activeChain) return true;
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 3_600_000).toISOString();
   const { data: recentAction } = await sb
