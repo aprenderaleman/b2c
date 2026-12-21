@@ -13,6 +13,8 @@
  * clear reason so callers can log the intent and move on.
  */
 
+import { isBlockedPhone } from "./blocked-contacts";
+
 export type WhatsappResult =
   | { ok: true;  messageId: string | null }
   | { ok: false; reason: string };
@@ -597,7 +599,7 @@ export async function sendWhatsappText(
     return { ok: false, reason: "no_whatsapp_on_lead" };
   }
   // Bloqueo duro — números que pidieron no recibir mensajes automáticos.
-  if (isWhatsappBlocked(phoneE164)) {
+  if (isWhatsappBlocked(phoneE164) || (await isBlockedPhone(phoneE164))) {
     console.warn("[whatsapp] número en blocklist, mensaje suprimido:", phoneE164);
     return { ok: false, reason: "blocklisted" };
   }
@@ -829,7 +831,7 @@ export async function sendWhatsappDocument(
     return { ok: false, reason: "no_whatsapp_on_lead" };
   }
   // Bloqueo duro — mismos números que sendWhatsappText.
-  if (isWhatsappBlocked(phoneE164)) {
+  if (isWhatsappBlocked(phoneE164) || (await isBlockedPhone(phoneE164))) {
     console.warn("[whatsapp] número en blocklist, documento suprimido:", phoneE164);
     return { ok: false, reason: "blocklisted" };
   }
@@ -902,7 +904,7 @@ export async function sendWhatsappAudio(
   if (!phoneE164 || phoneE164.trim().length === 0) {
     return { ok: false, reason: "no_whatsapp_on_lead" };
   }
-  if (isWhatsappBlocked(phoneE164)) {
+  if (isWhatsappBlocked(phoneE164) || (await isBlockedPhone(phoneE164))) {
     console.warn("[whatsapp] número en blocklist, audio suprimido:", phoneE164);
     return { ok: false, reason: "blocklisted" };
   }

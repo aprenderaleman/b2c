@@ -1,3 +1,4 @@
+import { isBlockedEmail } from "../blocked-contacts";
 import { fromAddress, getResend, getSmtp, emailBackendConfigured } from "./client";
 import { renderWelcomeStudent, type WelcomeStudentVars } from "./templates/welcome-student";
 import {
@@ -340,6 +341,12 @@ export async function sendRaw(
     headers?: Record<string, string>;
   },
 ): Promise<SendResult> {
+  // Contacto vetado (lib/blocked-contacts): nada, ni siquiera críticos.
+  // ok:true para que crons/flows no reintenten.
+  if (await isBlockedEmail(to)) {
+    console.log(`[email] suprimido: contacto vetado to=${to}`);
+    return { ok: true, id: null };
+  }
   // Skip si el destinatario está marcado como bounced/complained
   // por el webhook Resend — protege la reputación del dominio.
   const emailStatus = await recipientEmailStatus(to);

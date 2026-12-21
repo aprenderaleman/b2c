@@ -1,3 +1,4 @@
+import { isBlockedContact, BLOCKED_BOOKING_RESPONSE } from "@/lib/blocked-contacts";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { after } from "next/server";
@@ -118,6 +119,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "validation_failed", details: parsed.error.flatten() }, { status: 400 });
   }
   const b = parsed.data;
+  // Contacto vetado de la academia (lib/blocked-contacts).
+  if (await isBlockedContact({ email: b.email, phone: b.whatsapp_e164 })) {
+    return NextResponse.json(BLOCKED_BOOKING_RESPONSE, { status: 403 });
+  }
   // Validación estricta (Gelfis 2026-09-30) — rechazar números malformados
   // antes de guardarlos y evitar exists:false posteriores.
   let whatsapp: string | null = null;

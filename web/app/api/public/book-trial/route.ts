@@ -1,3 +1,4 @@
+import { isBlockedContact, BLOCKED_BOOKING_RESPONSE } from "@/lib/blocked-contacts";
 import { NextResponse, after } from "next/server";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -202,6 +203,10 @@ export async function POST(req: Request) {
     );
   }
   const b = parsed.data;
+  // Contacto vetado de la academia (lib/blocked-contacts).
+  if (await isBlockedContact({ email: b.email, phone: b.whatsapp_e164 })) {
+    return NextResponse.json(BLOCKED_BOOKING_RESPONSE, { status: 403 });
+  }
   // Defense-in-depth: sanea el WhatsApp E.164 contra el bug de doble
   // country code (caso Juan José 2026-05-07: "+3434615541087"). El
   // frontend ya lo hace pero este endpoint también lo llaman otras

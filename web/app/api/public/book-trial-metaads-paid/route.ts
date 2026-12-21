@@ -1,3 +1,4 @@
+import { isBlockedContact, BLOCKED_BOOKING_RESPONSE } from "@/lib/blocked-contacts";
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import { z } from "zod";
@@ -85,6 +86,10 @@ async function handle(req: Request) {
     return NextResponse.json({ error: "validation_failed", details: parsed.error.flatten() }, { status: 400 });
   }
   const b = parsed.data;
+  // Contacto vetado de la academia (lib/blocked-contacts).
+  if (await isBlockedContact({ email: b.email, phone: b.whatsapp_e164 })) {
+    return NextResponse.json(BLOCKED_BOOKING_RESPONSE, { status: 403 });
+  }
 
   // Forward al book-trial existente — reusa TODA la lógica (rate limit,
   // slot check, teacher validation, upsert lead, insert class, Zoom
