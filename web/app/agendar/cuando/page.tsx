@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { StepFrame, useSetIllustration } from "@/components/agendar/FunnelShell";
@@ -256,18 +256,21 @@ function StepCuandoInner() {
   // puede abrir el calendario de todos los profes. La atribución (profe del
   // reel, landing_intent) se mantiene; solo se quita el filtro de huecos.
   const [verTodos, setVerTodos] = useState(searchParams?.get("todos") === "1");
-  const [autoFallback, setAutoFallback] = useState(false);
+  // Por qué se abrió solo: sin ningún hueco, o el primero queda lejos.
+  const [autoFallback, setAutoFallback] = useState<null | "sin_huecos" | "lejos">(null);
+  // El lead pidió ver solo los del profe: no volver a abrir todos.
+  const quiereSoloProfe = useRef(false);
   const filterTeacherId = profe && !verTodos ? profe.teacherId : null;
   const slotsUrl = filterTeacherId
     ? `/api/public/trial-slots?teacher_id=${encodeURIComponent(filterTeacherId)}`
     : "/api/public/trial-slots";
 
-  const openAllSlots = (auto: boolean) => {
+  const openAllSlots = (auto: null | "sin_huecos" | "lejos") => {
     setVerTodos(true);
     setAutoFallback(auto);
     setSlots(null);
     setDay(null);
-    trackFunnel("ver_mas_horarios", { landingIntent: effectiveLanding, answer: auto ? "auto_sin_huecos" : "click" });
+    trackFunnel("ver_mas_horarios", { landingIntent: effectiveLanding, answer: auto ? `auto_${auto}` : "click" });
     const params = new URLSearchParams(searchParams?.toString() ?? "");
     params.set("todos", "1");
     router.replace(`?${params.toString()}`, { scroll: false });
@@ -275,7 +278,8 @@ function StepCuandoInner() {
 
   const backToProfe = () => {
     setVerTodos(false);
-    setAutoFallback(false);
+    setAutoFallback(null);
+    quiereSoloProfe.current = true;
     setSlots(null);
     setDay(null);
     const params = new URLSearchParams(searchParams?.toString() ?? "");
@@ -292,7 +296,14 @@ function StepCuandoInner() {
         const list: SlotItem[] = d.slots ?? [];
         // Profe sin huecos: abrimos todos los profes en vez de dejar al
         // lead ante un calendario vacío.
-        if (filterTeacherId && list.length === 0) { openAllSlots(true); return; }
+        if (filterTeacherId && list.length === 0) { openAllSlots("sin_huecos"); return; }
+        // Primer hueco del profe demasiado lejos (abrirTodosTrasDias).
+        const maxDias = profe?.abrirTodosTrasDias;
+        if (filterTeacherId && maxDias && !quiereSoloProfe.current
+            && new Date(list[0].startIso).getTime() - Date.now() > maxDias * 86_400_000) {
+          openAllSlots("lejos");
+          return;
+        }
         if (list.length === 0) trackFunnel("waitlist_view", { landingIntent: effectiveLanding });
         setSlots(list);
       })
@@ -648,10 +659,12 @@ function StepCuandoInner() {
             <>
               {profe && verTodos && (
                 <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-[13px] text-emerald-900 leading-snug">
-                  {autoFallback
+                  {autoFallback === "lejos"
+                    ? <>{profe.firstName} no tiene horarios libres en los próximos días. Te mostramos los de <strong>todos nuestros profesores nativos</strong>.</>
+                    : autoFallback === "sin_huecos"
                     ? <>{profe.firstName} no tiene horarios libres ahora mismo. Te mostramos los de <strong>todos nuestros profesores nativos</strong>.</>
                     : <>Mostrando horarios de <strong>todos nuestros profesores nativos</strong>.</>}
-                  {!autoFallback && (
+                  {autoFallback !== "sin_huecos" && (
                     <button type="button" onClick={backToProfe} className="ml-1 font-semibold underline">
                       Ver solo los de {profe.firstName}
                     </button>
@@ -698,7 +711,7 @@ function StepCuandoInner() {
                   </p>
                   <button
                     type="button"
-                    onClick={() => openAllSlots(false)}
+                    onClick={() => openAllSlots(null)}
                     className="w-full rounded-2xl border-2 border-emerald-600 bg-emerald-50 px-5 py-4
                                text-[17px] font-bold text-emerald-800 hover:bg-emerald-100
                                active:scale-[0.99] transition"

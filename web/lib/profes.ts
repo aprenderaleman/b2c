@@ -21,6 +21,9 @@ export type ProfeInfo = {
   fullName:   string;
   origin:     "DE" | "AT" | "CH";
   female?:    boolean;  // concordancia del copy ("profesora nativa")
+  /** Si su primer hueco está a más de N días, /agendar/cuando abre de entrada
+   *  el calendario de todos los profes. Sin valor: solo si no tiene ninguno. */
+  abrirTodosTrasDias?: number;
 };
 
 export const PROFES_MAP: Record<ProfeSlug, ProfeInfo> = {
@@ -84,6 +87,7 @@ export const PROFES_MAP: Record<ProfeSlug, ProfeInfo> = {
     fullName:  "Myriam Hirt",
     origin:    "DE",
     female:    true,
+    abrirTodosTrasDias: 3,  // Gelfis 2026-12-22
   },
 };
 
