@@ -543,13 +543,13 @@ async function handleInvoicePaid(
   if (isSubscription) {
     const { data: studentData } = await sb
       .from("students")
-      .select("id, oferta_id, trial_teacher_id, commission_window_end, classes_per_month, clases_por_mes:ofertas_enviadas(clases_por_mes), clases_desbloqueadas, clases_totales")
+      .select("id, oferta_id, trial_teacher_id, commission_window_end, classes_per_month, clases_por_mes:ofertas_enviadas(clases_por_mes), clases_desbloqueadas, clases_totales, classes_adjustment")
       .eq("id", student.id)
       .maybeSingle();
     const s = studentData as {
       id: string; oferta_id: string | null; trial_teacher_id: string | null;
       commission_window_end: string | null; clases_desbloqueadas: number;
-      clases_totales: number | null; classes_per_month: number | null;
+      clases_totales: number | null; classes_per_month: number | null; classes_adjustment: number | null;
       clases_por_mes: { clases_por_mes: number | null } | null;
     } | null;
 
@@ -564,7 +564,10 @@ async function handleInvoicePaid(
     // alumnos con un mes extra desbloqueado desde septiembre).
     const firstInvoice = (invoice as unknown as { billing_reason?: string | null }).billing_reason === "subscription_create";
     if (s && perMonth && !firstInvoice) {
-      const cap = s.clases_totales ?? Infinity;
+      // Tope = clases del contrato + ajustes (regalos de referido, bono 48h…),
+      // que también suman a las desbloqueadas. Sin el ajuste, el último mes
+      // recortaba esas clases de regalo (caso Adrián 2026-12-23).
+      const cap = s.clases_totales != null ? s.clases_totales + (s.classes_adjustment ?? 0) : Infinity;
       const newUnlocked = Math.min(s.clases_desbloqueadas + perMonth, cap);
       await sb.from("students")
         .update({ clases_desbloqueadas: newUnlocked })
