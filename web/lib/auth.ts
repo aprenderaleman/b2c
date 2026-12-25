@@ -113,7 +113,7 @@ function isMissingTableError(err: { code?: string; message?: string }): boolean 
   return /relation .* does not exist|schema cache/i.test(err.message ?? "");
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
+const nextAuth = NextAuth({
   ...authConfig,
   providers: [
     Credentials({
@@ -154,3 +154,38 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // All callbacks (jwt / session / authorized) live in authConfig so
   // the edge middleware sees the same shape as Node routes do.
 });
+
+export const { handlers, signIn, signOut } = nextAuth;
+
+/**
+ * Usuarios desactivados fuera YA (Gelfis 2026-12-25, caso Iván): la
+ * sesión es un JWT de 30 días y `authorize` solo mira `active` al iniciar
+ * sesión, así que quien ya estaba dentro seguía entrando tras la baja.
+ * Este wrapper revisa users.active (cache 60 s) y, si está desactivado,
+ * devuelve null: para server components y API routes es "sin sesión".
+ */
+const _activeCache = new Map<string, { v: boolean; ts: number }>();
+const ACTIVE_TTL_MS = 60_000;
+
+async function isUserActive(userId: string): Promise<boolean> {
+  const hit = _activeCache.get(userId);
+  if (hit && Date.now() - hit.ts < ACTIVE_TTL_MS) return hit.v;
+  try {
+    const { data, error } = await supabaseAdmin()
+      .from("users").select("active").eq("id", userId).maybeSingle();
+    if (error) return hit?.v ?? true;            // fallo de DB: no expulsar a nadie
+    const v = Boolean((data as { active?: boolean } | null)?.active);
+    _activeCache.set(userId, { v, ts: Date.now() });
+    return v;
+  } catch {
+    return hit?.v ?? true;
+  }
+}
+
+export async function auth() {
+  const session = await nextAuth.auth();
+  const id = (session?.user as { id?: string } | undefined)?.id;
+  if (session && id && !(await isUserActive(id))) return null;
+  return session;
+}
+
