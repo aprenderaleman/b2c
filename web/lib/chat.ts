@@ -272,10 +272,31 @@ export async function allowedChatCounterparts(userId: string): Promise<Set<strin
 }
 
 /** Participante del chat Y (si es estudiante) todos los demás participantes son sus profes. */
+const STAFF_ROLES = new Set(["teacher", "admin", "superadmin"]);
+
+/**
+ * Chat de equipo (Gelfis 2026-12-28, "Grupo Jonathan"): grupo sin clase ni
+ * Club en el que todos los participantes son profes o admins. Lo crea la
+ * academia; basta con estar dentro, aunque los profes no compartan alumnos.
+ */
+async function isStaffGroupChat(chatId: string): Promise<boolean> {
+  const sb = supabaseAdmin();
+  const { data: chat } = await sb.from("chats").select("type, class_group_id, club_sesion_id").eq("id", chatId).maybeSingle();
+  const c = chat as { type: string; class_group_id: string | null; club_sesion_id: string | null } | null;
+  if (!c || c.type !== "group" || c.class_group_id || c.club_sesion_id) return false;
+  const { data: parts } = await sb.from("chat_participants").select("users!inner(role)").eq("chat_id", chatId);
+  const roles = ((parts ?? []) as Array<{ users: unknown }>).map(p => {
+    const u = Array.isArray(p.users) ? p.users[0] : p.users;
+    return (u as { role?: string } | undefined)?.role ?? "";
+  });
+  return roles.length > 1 && roles.every(r => STAFF_ROLES.has(r));
+}
+
 export async function canAccessChat(chatId: string, userId: string): Promise<boolean> {
   if (!(await isChatParticipant(chatId, userId))) return false;
   // Club del sábado: profe + alumnos de distintos profes; basta con estar dentro.
   if (await getClubChatInfo(chatId)) return true;
+  if (await isStaffGroupChat(chatId)) return true;
   const allowed = await allowedChatCounterparts(userId);
   if (!allowed) return true;
   const sb = supabaseAdmin();
@@ -325,13 +346,13 @@ export async function listChatsForUser(userId: string, viewerRole?: ChatViewerRo
   // Fetch other participants (for direct chats to compute title) + unread counts + preview.
   const { data: allParts } = await sb
     .from("chat_participants")
-    .select("chat_id, user_id, users!inner(full_name, email)")
+    .select("chat_id, user_id, users!inner(full_name, email, role)")
     .in("chat_id", chatIds);
 
-  const byChat: Record<string, Array<{ user_id: string; full_name: string | null; email: string }>> = {};
+  const byChat: Record<string, Array<{ user_id: string; full_name: string | null; email: string; role: string }>> = {};
   for (const p of (allParts ?? []) as Array<{ chat_id: string; user_id: string; users: unknown }>) {
     const u = Array.isArray(p.users) ? p.users[0] : p.users;
-    const entry = { user_id: p.user_id, full_name: (u as { full_name: string | null })?.full_name ?? null, email: (u as { email: string })?.email ?? "" };
+    const entry = { user_id: p.user_id, full_name: (u as { full_name: string | null })?.full_name ?? null, email: (u as { email: string })?.email ?? "", role: (u as { role?: string })?.role ?? "" };
     byChat[p.chat_id] ??= [];
     byChat[p.chat_id].push(entry);
   }
@@ -365,6 +386,10 @@ export async function listChatsForUser(userId: string, viewerRole?: ChatViewerRo
   return rows.filter(r => {
     if (!allowed) return true;
     if (clubAt(r)) return true;
+    // Chat de equipo: grupo sin clase ni Club, solo profes y admins.
+    const ch = Array.isArray(r.chat) ? r.chat[0] : r.chat;
+    const ps = byChat[r.chat_id] ?? [];
+    if (ch?.type === "group" && !ch.class_group_id && !ch.club_sesion_id && ps.length > 1 && ps.every(p => STAFF_ROLES.has(p.role))) return true;
     const others = (byChat[r.chat_id] ?? []).filter(p => p.user_id !== userId);
     return others.length > 0 && others.every(p => allowed.has(p.user_id));
   }).map(r => {
