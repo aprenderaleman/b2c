@@ -13,6 +13,8 @@ type ChatListItem = {
   last_message_preview: string | null;
   unread_count:         number;
   other_user_ids?:      string[];
+  read_only?:           boolean;
+  is_club?:             boolean;
 };
 
 type Colleague = {
@@ -94,10 +96,10 @@ export function ChatShell({ currentUserId, currentUserName: _currentUserName, em
   const colleagueUserIds = new Set(colleagues.map(c => c.user_id));
 
   const studentChats = hasColleagues
-    ? chats.filter(c => !(c.other_user_ids ?? []).some(uid => colleagueUserIds.has(uid)))
+    ? chats.filter(c => c.is_club || !(c.other_user_ids ?? []).some(uid => colleagueUserIds.has(uid)))
     : chats;
   const colleagueChats = hasColleagues
-    ? chats.filter(c => (c.other_user_ids ?? []).some(uid => colleagueUserIds.has(uid)))
+    ? chats.filter(c => !c.is_club && (c.other_user_ids ?? []).some(uid => colleagueUserIds.has(uid)))
     : [];
 
   const visibleChats = tab === "colleagues" ? colleagueChats : studentChats;
@@ -387,7 +389,7 @@ function ActiveChat({ chat, currentUserId, chats, onChange, onBack }: {
         <div className="min-w-0">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-50 truncate">{chat.title}</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {chat.type === "group" ? "Chat de grupo" : "Conversación directa"}
+            {chat.is_club ? "Club de conversación · todos los que se apuntaron a este sábado" : chat.type === "group" ? "Chat de grupo" : "Conversación directa"}
           </p>
         </div>
       </header>
@@ -425,7 +427,13 @@ function ActiveChat({ chat, currentUserId, chats, onChange, onBack }: {
         ))}
       </div>
 
-      <Composer chatId={chat.id} onSent={() => void load()} />
+      {chat.read_only ? (
+        <div className="border-t border-slate-200 dark:border-slate-800 px-4 py-3 text-center text-xs text-slate-500 dark:text-slate-400">
+          Este chat del Club ya cerró. Puedes leerlo, pero ya no se pueden enviar mensajes.
+        </div>
+      ) : (
+        <Composer chatId={chat.id} onSent={() => void load()} />
+      )}
     </div>
   );
 }

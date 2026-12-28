@@ -69,6 +69,9 @@ export async function POST(
     }
     return NextResponse.json({ ok: true, message });
   } catch (e) {
+    if (e instanceof Error && e.message === "chat_cerrado") {
+      return NextResponse.json({ error: "chat_cerrado", message: "Este chat del Club ya cerró. Puedes leerlo, pero ya no se pueden enviar mensajes." }, { status: 409 });
+    }
     return NextResponse.json(
       { error: "send_failed", message: e instanceof Error ? e.message : "unknown" },
       { status: 500 },

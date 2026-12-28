@@ -67,6 +67,7 @@ export default async function TeacherClubPage() {
                 <>
                   <span className="inline-flex rounded-full bg-emerald-100 dark:bg-emerald-500/15 px-3 py-1 text-sm font-semibold text-emerald-800 dark:text-emerald-200">✓ Es tuyo</span>
                   {r.classId && <Link href={`/profesor/clases/${r.classId}`} className="text-xs text-brand-700 dark:text-brand-300 hover:underline">Ver la clase →</Link>}
+                  {r.chatId && <Link href={`/profesor/chats?chat=${r.chatId}`} className="text-xs text-brand-700 dark:text-brand-300 hover:underline">Abrir chat del grupo →</Link>}
                   {r.canRelease
                     ? <ClubTurnButton sesionId={r.sesionId} action="release" label="Ya no puedo darlo" />
                     : <span className="text-xs text-slate-400">Para soltarlo, escríbele a Gelfis</span>}

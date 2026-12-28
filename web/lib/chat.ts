@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "./supabase";
 import { chatDisplayName, type ChatViewerRole } from "./chat-display";
 import { notifyChatMessageByEmail } from "./chat-email-notify";
+import { clubChatHidden, clubChatReadOnly, getClubChatInfo } from "./club-chat";
 
 // =============================================================================
 // Types
@@ -16,6 +17,10 @@ export type ChatListItem = {
   last_message_preview: string | null;
   unread_count:       number;
   other_user_ids:     string[];
+  /** Chat del Club ya cerrado: se puede leer, no escribir. */
+  read_only?:         boolean;
+  /** Chat de grupo de un sábado del Club de conversación. */
+  is_club?:           boolean;
 };
 
 export type MessageRow = {
@@ -269,6 +274,8 @@ export async function allowedChatCounterparts(userId: string): Promise<Set<strin
 /** Participante del chat Y (si es estudiante) todos los demás participantes son sus profes. */
 export async function canAccessChat(chatId: string, userId: string): Promise<boolean> {
   if (!(await isChatParticipant(chatId, userId))) return false;
+  // Club del sábado: profe + alumnos de distintos profes; basta con estar dentro.
+  if (await getClubChatInfo(chatId)) return true;
   const allowed = await allowedChatCounterparts(userId);
   if (!allowed) return true;
   const sb = supabaseAdmin();
@@ -285,7 +292,7 @@ export async function listChatsForUser(userId: string, viewerRole?: ChatViewerRo
     .from("chat_participants")
     .select(`
       chat_id, last_read_at,
-      chat:chats!inner(id, type, title, class_group_id, last_message_at, created_at)
+      chat:chats!inner(id, type, title, class_group_id, club_sesion_id, last_message_at, created_at, club_sesiones(scheduled_at))
     `)
     .eq("user_id", userId);
   if (!participations) return [];
@@ -296,14 +303,21 @@ export async function listChatsForUser(userId: string, viewerRole?: ChatViewerRo
     chat: {
       id: string; type: ChatType; title: string | null;
       class_group_id: string | null; last_message_at: string | null;
-      created_at: string;
+      created_at: string; club_sesion_id: string | null; club_sesiones: unknown;
     } | Array<{
       id: string; type: ChatType; title: string | null;
       class_group_id: string | null; last_message_at: string | null;
-      created_at: string;
+      created_at: string; club_sesion_id: string | null; club_sesiones: unknown;
     }>;
   };
-  const rows = participations as unknown as Row[];
+  const clubAt = (r: Row): string | null => {
+    const chat = Array.isArray(r.chat) ? r.chat[0] : r.chat;
+    if (!chat?.club_sesion_id) return null;
+    const cs = (Array.isArray(chat.club_sesiones) ? chat.club_sesiones[0] : chat.club_sesiones) as { scheduled_at: string } | undefined;
+    return cs?.scheduled_at ?? null;
+  };
+  // Los chats del Club desaparecen de la lista 8 días después del sábado.
+  const rows = (participations as unknown as Row[]).filter(r => { const at = clubAt(r); return !at || !clubChatHidden(at); });
 
   const chatIds = rows.map(r => r.chat_id);
   if (chatIds.length === 0) return [];
@@ -350,6 +364,7 @@ export async function listChatsForUser(userId: string, viewerRole?: ChatViewerRo
 
   return rows.filter(r => {
     if (!allowed) return true;
+    if (clubAt(r)) return true;
     const others = (byChat[r.chat_id] ?? []).filter(p => p.user_id !== userId);
     return others.length > 0 && others.every(p => allowed.has(p.user_id));
   }).map(r => {
@@ -368,6 +383,7 @@ export async function listChatsForUser(userId: string, viewerRole?: ChatViewerRo
       last_message_preview: lm?.content ?? null,
       unread_count:         unreadByChat[r.chat_id] ?? 0,
       other_user_ids:       others.map(o => o.user_id),
+      ...(clubAt(r) ? { is_club: true, read_only: clubChatReadOnly(clubAt(r) as string) } : {}),
     };
   }).sort((a, b) => {
     const ax = a.last_message_at ?? "";
@@ -501,6 +517,8 @@ export async function listChatMessages(chatId: string, limit = 100, viewerRole?:
     .order("sent_at", { ascending: false })
     .limit(limit);
   if (error) return [];
+  // En el Club se juntan alumnos de distintos profes: solo nombres, nunca correos.
+  const hideEmails = viewerRole !== "admin" && viewerRole !== "superadmin" && Boolean(await getClubChatInfo(chatId));
 
   type Raw = {
     id: string; chat_id: string; author_id: string; content: string;
@@ -516,7 +534,7 @@ export async function listChatMessages(chatId: string, limit = 100, viewerRole?:
       chat_id:              m.chat_id,
       author_id:            m.author_id,
       author_name:          a ? chatDisplayName(a, viewerRole) : null,
-      author_email:         a?.email ?? "",
+      author_email:         hideEmails ? "" : (a?.email ?? ""),
       content:              m.content,
       attachments:          Array.isArray(m.attachments) ? (m.attachments as MessageRow["attachments"]) : [],
       reply_to_message_id:  m.reply_to_message_id,
@@ -541,6 +559,8 @@ export async function sendMessage(args: {
   if (!args.content.trim() && (!args.attachments || args.attachments.length === 0)) {
     return null;
   }
+  const club = await getClubChatInfo(args.chatId);
+  if (club && clubChatReadOnly(club.scheduledAt)) throw new Error("chat_cerrado");
   const sb = supabaseAdmin();
   const { data, error } = await sb
     .from("messages")

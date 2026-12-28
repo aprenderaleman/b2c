@@ -15,6 +15,7 @@
 import { supabaseAdmin } from "./supabase";
 import { createNotification } from "./notifications";
 import { createAdminNotification } from "./admin-notifications";
+import { getClubChatId, syncClubChat } from "./club-chat";
 import {
   CLUB_DURATION_MIN, CLUB_SPLIT_THRESHOLD, CLUB_TEACHER_WEEKS, CLUB_TITLE,
   canJoinClub, canLeaveClub, canReleaseClub, clubCutoffIso, nextClubStarts,
@@ -191,6 +192,7 @@ export async function joinClub(studentId: string, sesionId: string, now = new Da
       return { ok: false, error: /solapada/i.test(r.error) ? "clase_solapada" : r.error };
     }
   }
+  await syncClubChat(sesionId);
   return { ok: true };
 }
 
@@ -203,7 +205,9 @@ export async function leaveClub(studentId: string, sesionId: string, now = new D
     await sb.from("class_participants").delete().eq("class_id", sesion.class_id).eq("student_id", studentId);
   }
   const { error } = await sb.from("club_inscripciones").delete().eq("sesion_id", sesionId).eq("student_id", studentId);
-  return error ? { ok: false, error: error.message } : { ok: true };
+  if (error) return { ok: false, error: error.message };
+  await syncClubChat(sesionId);
+  return { ok: true };
 }
 
 /** Crea la clase real de la sesión con ese profe. */
@@ -285,6 +289,7 @@ export async function assignClubTeacher(args: { sesionId: string; teacherId: str
   if (upErr) return { ok: false, error: upErr.message };
 
   const { total, skipped } = await attachInscritos(sesion.id, classId);
+  await syncClubChat(sesion.id);
   if (sesion.teacher_id !== t.id) {
     await createNotification({
       user_id: t.user_id, type: "class_scheduled",
@@ -322,6 +327,7 @@ export async function claimClubSesion(args: { sesionId: string; teacherId: strin
   }
   await sb.from("club_sesiones").update({ class_id: c.classId }).eq("id", sesion.id);
   await attachInscritos(sesion.id, c.classId);
+  await syncClubChat(sesion.id);
   // Si el sábado se había quedado sin profe con alumnos ya confirmados, les avisamos que vuelve a estar en pie.
   await notifyInscritos(sesion.id, "Club de conversación: ya hay profe",
     `El Club del ${fechaEs(sesion.scheduled_at)} ya tiene profe. Tu asistencia sigue confirmada.`);
@@ -363,6 +369,7 @@ export async function releaseClubSesion(args: { sesionId: string; teacherId: str
   if (error) return { ok: false, error: error.message };
   if ((freed ?? []).length !== 1) return { ok: false, error: "no_es_tuyo" };
   if (sesion.class_id) await removeClubClass(sesion.class_id);
+  await syncClubChat(sesion.id);
 
   const { error: logErr } = await sb.from("club_liberaciones").insert({
     teacher_id: args.teacherId, sesion_id: sesion.id, scheduled_at: sesion.scheduled_at, motivo: motivo.slice(0, 1000), inscritos,
@@ -389,6 +396,8 @@ export type ClubTeacherRow = {
   teacherName: string | null;
   inscritos: number;
   classId: string | null;
+  /** Chat de grupo del sábado (solo en los turnos del profe y si ya hay alguien apuntado). */
+  chatId: string | null;
   canRelease: boolean;
 };
 
@@ -400,6 +409,8 @@ export async function getClubForTeacher(teacherId: string, now = new Date()): Pr
     countInscritos(sesiones.map(s => s.id)),
     teacherNames(sesiones.map(s => s.teacher_id).filter((x): x is string => Boolean(x))),
   ]);
+  const chatIds = new Map<string, string | null>();
+  for (const s of sesiones) if (s.teacher_id === teacherId) chatIds.set(s.id, await getClubChatId(s.id));
   return sesiones.map(s => {
     const mio = s.teacher_id === teacherId;
     return {
@@ -409,6 +420,7 @@ export async function getClubForTeacher(teacherId: string, now = new Date()): Pr
       teacherName: s.teacher_id ? (names.get(s.teacher_id) ?? null) : null,
       inscritos: counts.get(s.id) ?? 0,
       classId: mio ? s.class_id : null,
+      chatId: mio ? (chatIds.get(s.id) ?? null) : null,
       canRelease: mio && canReleaseClub(now, s.scheduled_at),
     };
   });
@@ -466,6 +478,10 @@ export async function runClubCron(opts: { now?: Date; dryRun?: boolean } = {}): 
   const sb = supabaseAdmin();
 
   if (!opts.dryRun) result.created = await ensureUpcomingSesiones(now, CLUB_TEACHER_WEEKS);
+  // Chats de grupo de los sábados: al día con inscripciones, profe y bajas.
+  if (!opts.dryRun) {
+    for (const s of await listUpcomingSesiones(now, CLUB_TEACHER_WEEKS)) await syncClubChat(s.id);
+  }
 
   // Sábado a menos de 9 días sin profe: aviso (campana) a todos los
   // profes, una vez por sesión. Así el turno se cubre sin pasar por admin.
