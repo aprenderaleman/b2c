@@ -204,7 +204,7 @@
     },
     {
       "path": "/api/cron/post-trial-followups-24h",
-      "schedule": "*/10 * * * *"
+      "schedule": "* * * * *"
     },
     {
       "path": "/api/cron/wa-resend-plan",

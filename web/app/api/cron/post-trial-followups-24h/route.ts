@@ -242,6 +242,9 @@ async function run(req: Request) {
             failed_at: new Date().toISOString(),
             last_error: reason,
             updated_at: new Date().toISOString(),
+            // 2026-12-29: el cron corre cada minuto; reintento a los 10 min
+            // para no gastar los 5 intentos en 5 minutos.
+            due_at: new Date(Date.now() + 10 * 60_000).toISOString(),
           })
           .eq("id", r.id);
         // Si es fallo por cap V6, stash el texto+link para envío manual.
