@@ -393,3 +393,29 @@ html:not(.dark) .app-canvas main h1 {
   letter-spacing: -0.01em;
   color: #1B2B45;
 }
+
+/* ── Año Nuevo 2027 (Gelfis 2026-12-31; components/seasonal/NewYear2027.tsx) ── */
+.ny-banner {
+  background: linear-gradient(110deg, #0E1B2E 0%, #1E2F55 45%, #6B3E12 80%, #B8862B 100%);
+  border: 1px solid rgba(245, 196, 81, 0.35);
+}
+.ny-stars {
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 30%, #FFE08A 50%, transparent 51%),
+    radial-gradient(1px 1px at 28% 70%, #fff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 46% 22%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 63% 64%, #FFE08A 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 78% 28%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 91% 72%, #FFE08A 50%, transparent 51%);
+  animation: ny-twinkle 2.8s ease-in-out infinite alternate;
+}
+@keyframes ny-twinkle { from { opacity: .35; } to { opacity: 1; } }
+.ny-shimmer {
+  background: linear-gradient(100deg, rgba(245,196,81,.12) 0%, rgba(255,224,138,.45) 50%, rgba(245,196,81,.12) 100%);
+  background-size: 200% 100%;
+  animation: ny-shimmer 3.5s linear infinite;
+}
+@keyframes ny-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .ny-stars, .ny-shimmer { animation: none; }
+}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { NotificationsBell } from "@/components/NotificationsBell";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Logo } from "@/components/Logo";
+import { NewYearBadge, NewYearBanner, NewYearFireworks } from "@/components/seasonal/NewYear2027";
 import { SidebarDesktop } from "./SidebarDesktop";
 import { BottomNavMobile } from "./BottomNavMobile";
 import { ImpersonatePicker } from "./ImpersonatePicker";
@@ -69,6 +70,7 @@ export function AppShell({
             <Logo variant="compact" href={defaultHome(role)} size={32} />
           </div>
           <div className="flex-1" />
+          <NewYearBadge />
           {role === "student" && <ReferralWidget />}
           {(role === "admin" || role === "superadmin") && (
             <>
@@ -88,6 +90,7 @@ export function AppShell({
 
         <main className="flex-1 pb-[calc(env(safe-area-inset-bottom)+4.5rem)] lg:pb-6">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 py-4 sm:py-6">
+            <NewYearBanner role={role} />
             {children}
           </div>
         </main>
@@ -103,6 +106,7 @@ export function AppShell({
       </div>
 
       <ImpersonatePicker open={pickerOpen} onClose={() => setPickerOpen(false)} />
+      <NewYearFireworks />
     </div>
   );
 }
