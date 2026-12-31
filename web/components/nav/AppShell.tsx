@@ -108,7 +108,7 @@ export function AppShell({
 
       <ImpersonatePicker open={pickerOpen} onClose={() => setPickerOpen(false)} />
       <NewYearFireworks />
-      {role === "student" && !impersonated && <NewYearThanksLoader />}
+      {(role === "student" || role === "teacher") && !impersonated && <NewYearThanksLoader />}
     </div>
   );
 }

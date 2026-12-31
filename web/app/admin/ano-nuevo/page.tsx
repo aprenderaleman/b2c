@@ -21,7 +21,7 @@ const stars = (n: number | null) => (n ? "★".repeat(n) + "☆".repeat(5 - n) :
 export default async function AnoNuevoAdminPage() {
   const session = await requireRole(["admin", "superadmin"]);
   const sb = supabaseAdmin();
-  const enabled = await nyPopupEnabled();
+  const [enabled, enabledTeachers] = await Promise.all([nyPopupEnabled("student"), nyPopupEnabled("teacher")]);
 
   const { data } = await sb
     .from("student_year_reviews")
@@ -34,9 +34,10 @@ export default async function AnoNuevoAdminPage() {
   const audios = await Promise.all(rows.map(r => (r.audio_url ? signRecordingUrl(r.audio_url, 3600) : Promise.resolve(null))));
 
   const real = rows.filter(r => !r.is_test);
-  const { count: seen } = await sb
-    .from("students").select("id", { count: "exact", head: true })
-    .not("onboarding->ny2027_popup", "is", null);
+  const [{ count: seen }, { count: seenTeachers }] = await Promise.all([
+    sb.from("students").select("id", { count: "exact", head: true }).not("onboarding->ny2027_popup", "is", null),
+    sb.from("teachers").select("id", { count: "exact", head: true }).not("onboarding->ny2027_popup", "is", null),
+  ]);
 
   const adminFirst = ((session.user as { name?: string | null }).name ?? "").split(/\s+/)[0] || "Eligia";
 
@@ -49,21 +50,23 @@ export default async function AnoNuevoAdminPage() {
         </p>
       </header>
 
-      <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#E6DAC5] dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-        <div className="flex-1 min-w-[220px]">
-          <p className="text-sm text-slate-500">Estado para los estudiantes</p>
-          <p className={`mt-1 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold ${enabled ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"}`}>
-            {enabled ? "● Visible" : "● Oculto (pendiente de aprobación)"}
-          </p>
-          <p className="mt-2 text-xs text-slate-500">
-            Lo han visto: <strong className="tabular-nums">{seen ?? 0}</strong> · Reseñas recibidas: <strong className="tabular-nums">{real.length}</strong> · Se apaga solo el 31/1/2027.
-          </p>
-        </div>
-        <PreviewButton firstName={adminFirst} />
-      </section>
+      <StatusCard
+        title="Estudiantes"
+        enabled={enabled}
+        seen={seen ?? 0}
+        reviews={real.length}
+        preview={<PreviewButton audience="student" firstName={adminFirst} />}
+      />
+      <StatusCard
+        title="Profes"
+        enabled={enabledTeachers}
+        seen={seenTeachers ?? 0}
+        reviews={null}
+        preview={<PreviewButton audience="teacher" firstName="Sina" />}
+      />
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Reseñas</h2>
+        <h2 className="text-lg font-semibold">Reseñas de estudiantes</h2>
         {rows.length === 0 && <p className="text-sm text-slate-500">Todavía no hay reseñas.</p>}
         {rows.map((r, i) => {
           const st = one(one(r.student)?.users);
@@ -96,5 +99,27 @@ export default async function AnoNuevoAdminPage() {
         })}
       </section>
     </div>
+  );
+}
+
+function StatusCard({
+  title, enabled, seen, reviews, preview,
+}: {
+  title: string; enabled: boolean; seen: number; reviews: number | null; preview: React.ReactNode;
+}) {
+  return (
+    <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-[#E6DAC5] dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+      <div className="flex-1 min-w-[220px]">
+        <p className="text-sm text-slate-500">{title}</p>
+        <p className={`mt-1 inline-flex items-center gap-2 rounded-full px-3 py-1 text-sm font-semibold ${enabled ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" : "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"}`}>
+          {enabled ? "● Visible" : "● Oculto (pendiente de aprobación)"}
+        </p>
+        <p className="mt-2 text-xs text-slate-500">
+          Lo han visto: <strong className="tabular-nums">{seen}</strong>
+          {reviews !== null && <> · Reseñas: <strong className="tabular-nums">{reviews}</strong></>} · Se apaga solo el 31/1/2027.
+        </p>
+      </div>
+      {preview}
+    </section>
   );
 }

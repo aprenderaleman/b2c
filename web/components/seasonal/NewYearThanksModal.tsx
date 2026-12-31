@@ -1,7 +1,9 @@
 "use client";
 
 /**
- * Popup único de Año Nuevo 2027 para estudiantes (Gelfis 2026-12-31).
+ * Popup único de Año Nuevo 2027 para estudiantes y profes (Gelfis 2026-12-31).
+ * `audience` cambia el texto: a los profes solo se les agradece su trabajo
+ * y se les desea un gran 2027; no se les pide reseña (Gelfis 2026-12-31).
  *
  * Paso 1 · agradecimiento + deseos para 2027.
  * Paso 2 · reseña opcional: estrellas (academia y profe), texto y/o
@@ -17,37 +19,48 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const MAX_SECONDS = 120;
 
+export type NyAudience = "student" | "teacher";
+
+type LoaderData = { audience: NyAudience; firstName: string; teacherName: string | null };
+
 export function NewYearThanksLoader() {
-  const [data, setData] = useState<{ firstName: string; teacherName: string | null } | null>(null);
+  const [data, setData] = useState<LoaderData | null>(null);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/me/ny2027", { cache: "no-store" })
       .then(r => (r.ok ? r.json() : null))
       .then(j => {
         if (cancelled || !j?.show) return;
-        setData({ firstName: j.firstName ?? "", teacherName: j.teacherName ?? null });
+        setData({
+          audience: j.audience === "teacher" ? "teacher" : "student",
+          firstName: j.firstName ?? "",
+          teacherName: j.teacherName ?? null,
+        });
         fetch("/api/me/ny2027", { method: "POST" }).catch(() => {});
       })
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
   if (!data) return null;
-  return <NewYearThanksModal firstName={data.firstName} teacherName={data.teacherName} onClose={() => setData(null)} />;
+  return <NewYearThanksModal {...data} onClose={() => setData(null)} />;
 }
 
 type Step = "thanks" | "review" | "done";
 
 export function NewYearThanksModal({
+  audience = "student",
   firstName,
   teacherName,
   onClose,
   preview = false,
 }: {
+  audience?: NyAudience;
   firstName: string;
   teacherName: string | null;
   onClose: () => void;
   preview?: boolean;
 }) {
+  const isTeacher = audience === "teacher";
   const [step, setStep] = useState<Step>("thanks");
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
@@ -92,32 +105,55 @@ export function NewYearThanksModal({
               <h2 id="ny-thanks-title" className="mt-1 text-2xl sm:text-3xl font-semibold leading-tight text-balance" style={{ fontFamily: "var(--font-display), Georgia, serif" }}>
                 ¡Feliz Año Nuevo{name}! 🥂
               </h2>
-              <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-white/85">
-                <p>
-                  Gracias por confiar en nosotros tu formación de alemán. Cada clase, cada ejercicio y cada palabra
-                  nueva de este año son mérito tuyo, y nos llena de orgullo acompañarte en el camino.
-                </p>
-                <p>
-                  Te deseamos un 2027 lleno de éxitos: que cumplas todas tus metas, con el alemán y con todo lo que te
-                  propongas. <span className="whitespace-nowrap">¡Vamos por ese nivel! 🚀</span>
-                </p>
-              </div>
-              <p className="mt-4 text-sm font-medium text-[#FFE08A]">— Todo el equipo de Aprender-Aleman.de</p>
+              {isTeacher ? (
+                <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-white/85">
+                  <p>
+                    Gracias por tu dedicación en cada clase de este año. Contigo, nuestros estudiantes avanzan,
+                    ganan confianza y se atreven a hablar alemán. Es un orgullo tenerte en el equipo.
+                  </p>
+                  <p>
+                    Te deseamos un 2027 lleno de éxitos y de alumnos felices, y que cumplas todas tus metas, dentro y
+                    fuera del aula. <span className="whitespace-nowrap">¡Vamos por más! 🚀</span>
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-4 space-y-3 text-[15px] leading-relaxed text-white/85">
+                  <p>
+                    Gracias por confiar en nosotros tu formación de alemán. Cada clase, cada ejercicio y cada palabra
+                    nueva de este año son mérito tuyo, y nos llena de orgullo acompañarte en el camino.
+                  </p>
+                  <p>
+                    Te deseamos un 2027 lleno de éxitos: que cumplas todas tus metas, con el alemán y con todo lo que te
+                    propongas. <span className="whitespace-nowrap">¡Vamos por ese nivel! 🚀</span>
+                  </p>
+                </div>
+              )}
+              <p className="mt-4 text-sm font-medium text-[#FFE08A]">
+                {isTeacher ? "— Gelfis y todo el equipo de Aprender-Aleman.de" : "— Todo el equipo de Aprender-Aleman.de"}
+              </p>
 
-              <div className="mt-6 rounded-2xl border border-[#F5C451]/30 bg-white/[0.06] p-4">
-                <p className="text-sm text-white/85">
-                  ¿Nos cuentas cómo ha sido tu experiencia con nosotros{teacherName ? ` y con ${teacherName}` : ""}?
-                  Puedes escribirla o grabar un audio. Nos ayuda muchísimo.
-                </p>
-                <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                  <button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-sm font-medium text-white/75 hover:bg-white/10 hover:text-white">
-                    Ahora no
-                  </button>
-                  <button type="button" onClick={() => setStep("review")} className="ny-cta rounded-xl px-5 py-2.5 text-sm font-semibold">
-                    ✍️ Dejar mi reseña
+              {isTeacher ? (
+                <div className="mt-6 flex justify-end">
+                  <button type="button" onClick={onClose} className="ny-cta rounded-xl px-6 py-2.5 text-sm font-semibold">
+                    ¡Feliz 2027! 🎉
                   </button>
                 </div>
-              </div>
+              ) : (
+                <div className="mt-6 rounded-2xl border border-[#F5C451]/30 bg-white/[0.06] p-4">
+                  <p className="text-sm text-white/85">
+                    ¿Nos cuentas cómo ha sido tu experiencia con nosotros{teacherName ? ` y con ${teacherName}` : ""}?
+                    Puedes escribirla o grabar un audio. Nos ayuda muchísimo.
+                  </p>
+                  <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    <button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-sm font-medium text-white/75 hover:bg-white/10 hover:text-white">
+                      Ahora no
+                    </button>
+                    <button type="button" onClick={() => setStep("review")} className="ny-cta rounded-xl px-5 py-2.5 text-sm font-semibold">
+                      ✍️ Dejar mi reseña
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -228,7 +264,7 @@ function ReviewForm({
       </h2>
       <p className="mt-2 text-sm text-white/75">Responde lo que quieras: con estrellas, por escrito o con un audio.</p>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+      <div className={`mt-5 grid gap-4 ${teacherName ? "sm:grid-cols-2" : ""}`}>
         <Stars label="Aprender-Aleman.de" value={ratingAcademy} onChange={setRatingAcademy} />
         {teacherName && <Stars label={`Tu profe, ${teacherName}`} value={ratingTeacher} onChange={setRatingTeacher} />}
       </div>

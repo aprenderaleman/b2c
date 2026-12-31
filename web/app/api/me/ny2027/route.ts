@@ -1,36 +1,56 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getImpersonation } from "@/lib/impersonation";
-import { nyMarkSeen, nyPopupEnabled, nyStudentContext } from "@/lib/ny2027";
+import {
+  nyMarkSeen, nyMarkSeenTeacher, nyPopupEnabled, nyStudentContext, nyTeacherContext,
+} from "@/lib/ny2027";
 
 /**
- * GET  /api/me/ny2027  → { show, firstName, teacherName }
- * POST /api/me/ny2027  → marca el popup como visto (una sola vez por estudiante)
+ * GET  /api/me/ny2027  → { show, audience, firstName, teacherName? }
+ * POST /api/me/ny2027  → marca el popup como visto (una sola vez)
  *
- * Nunca se muestra en "Ver como" (impersonación) ni a cuentas inactivas.
+ * Estudiantes y profes; cada grupo con su propio interruptor. Nunca en
+ * "Ver como" (impersonación) ni para cuentas inactivas.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function me() {
+async function me(): Promise<{ id: string; role: string } | null> {
   const session = await auth();
   const user = session?.user as { id: string; role?: string } | undefined;
-  if (!user || user.role !== "student") return null;
+  if (!user?.role || (user.role !== "student" && user.role !== "teacher")) return null;
   if (await getImpersonation()) return null;
-  return nyStudentContext(user.id);
+  return { id: user.id, role: user.role };
 }
 
 export async function GET() {
-  const ctx = await me();
-  if (!ctx || !ctx.active || ctx.seenAt || !(await nyPopupEnabled())) {
+  const u = await me();
+  if (!u) return NextResponse.json({ show: false });
+
+  if (u.role === "teacher") {
+    const ctx = await nyTeacherContext(u.id);
+    if (!ctx || !ctx.active || ctx.seenAt || !(await nyPopupEnabled("teacher"))) {
+      return NextResponse.json({ show: false });
+    }
+    return NextResponse.json({ show: true, audience: "teacher", firstName: ctx.firstName });
+  }
+
+  const ctx = await nyStudentContext(u.id);
+  if (!ctx || !ctx.active || ctx.seenAt || !(await nyPopupEnabled("student"))) {
     return NextResponse.json({ show: false });
   }
-  return NextResponse.json({ show: true, firstName: ctx.firstName, teacherName: ctx.teacherName });
+  return NextResponse.json({ show: true, audience: "student", firstName: ctx.firstName, teacherName: ctx.teacherName });
 }
 
 export async function POST() {
-  const ctx = await me();
-  if (!ctx) return NextResponse.json({ error: "no_student" }, { status: 403 });
-  await nyMarkSeen(ctx.studentId);
+  const u = await me();
+  if (!u) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  if (u.role === "teacher") {
+    const ctx = await nyTeacherContext(u.id);
+    if (ctx) await nyMarkSeenTeacher(ctx.teacherId);
+  } else {
+    const ctx = await nyStudentContext(u.id);
+    if (ctx) await nyMarkSeen(ctx.studentId);
+  }
   return NextResponse.json({ ok: true });
 }

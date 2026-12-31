@@ -427,6 +427,8 @@ html:not(.dark) .app-canvas main h1 {
     radial-gradient(90% 60% at 0% 100%, rgba(107, 62, 18, 0.35) 0%, transparent 60%),
     linear-gradient(165deg, #0E1B2E 0%, #16264A 55%, #1B2340 100%);
   border: 1px solid rgba(245, 196, 81, 0.35);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 196, 81, 0.45) transparent;
 }
 .ny-year {
   font-family: var(--font-display), Georgia, serif;
