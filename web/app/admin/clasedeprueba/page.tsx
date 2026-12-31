@@ -2,6 +2,8 @@ import { listTrialClasses, partitionByTime } from "@/lib/trial-classes";
 import { auth } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase";
 import { TrialHubShell } from "@/app/profesor/clasedeprueba/TrialHubShell";
+import { listSeguimientosPendientes } from "@/lib/seguimientos";
+import { SeguimientosPendientes } from "@/components/seguimientos/SeguimientosPendientes";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Clases de prueba · Admin" };
@@ -31,6 +33,11 @@ export default async function AdminTrialClassesPage() {
     }
   }
 
+  // Admin: seguimientos pendientes de todos (profes y propios).
+  const seguimientos = await listSeguimientosPendientes(null);
+  const seguimientoMap: Record<string, string> = {};
+  for (const s of seguimientos) seguimientoMap[s.leadId] ??= s.scheduledAt;
+
   return (
     <main className="space-y-5">
       <header>
@@ -39,12 +46,15 @@ export default async function AdminTrialClassesPage() {
         </h1>
       </header>
 
+      <SeguimientosPendientes rows={seguimientos} isAdmin />
+
       <TrialHubShell
         upcoming={upcoming}
         past={past}
         studentMap={studentMap}
         isAdmin
         canDelete={canDelete}
+        seguimientos={seguimientoMap}
       />
     </main>
   );

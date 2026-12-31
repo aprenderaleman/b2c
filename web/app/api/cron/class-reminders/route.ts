@@ -58,6 +58,16 @@ async function runCron(req: Request) {
   const now = Date.now();
   const sb  = supabaseAdmin();
 
+  // Recordatorios de seguimientos de leads (lib/seguimientos.ts). Aislado:
+  // si falla, los recordatorios de clase siguen igual.
+  try {
+    const { runSeguimientoReminders } = await import("@/lib/seguimientos");
+    const s = await runSeguimientoReminders(new Date(now));
+    if (s.pre || s.vencidos || s.manana || s.cerrados) console.log("[class-reminders] seguimientos", s);
+  } catch (e) {
+    console.error("[class-reminders] seguimientos failed (non-fatal):", e instanceof Error ? e.message : e);
+  }
+
   // Pull every scheduled class starting in the upcoming window. We keep
   // a generous outer bound (40 min) so a clock-drift on either side
   // doesn't make us miss the class.

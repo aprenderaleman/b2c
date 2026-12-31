@@ -297,6 +297,26 @@ async function computeSlots(
     busyByTeacher.set(r.teacher_id, list);
   }
 
+  // Seguimientos de leads pendientes (migración 184): 15 min ocupados
+  // para que no caiga un trial encima. Best-effort.
+  try {
+    const { data: segs } = await sb
+      .from("lead_seguimientos")
+      .select("teacher_id, scheduled_at")
+      .in("teacher_id", teacherIds)
+      .eq("status", "pendiente")
+      .gte("scheduled_at", new Date(now.getTime() - 15 * 60_000).toISOString())
+      .lte("scheduled_at", horizonEnd.toISOString());
+    for (const r of (segs ?? []) as Array<{ teacher_id: string; scheduled_at: string }>) {
+      const startMs = new Date(r.scheduled_at).getTime();
+      const list = busyByTeacher.get(r.teacher_id) ?? [];
+      list.push({ startMs, endMs: startMs + 15 * 60_000 });
+      busyByTeacher.set(r.teacher_id, list);
+    }
+  } catch (e) {
+    console.error("[trial-slots] seguimientos failed (non-fatal):", e instanceof Error ? e.message : e);
+  }
+
   // ── Bonus busy: Google Calendar de Gelfis ─────────────────────
   // Si la env GOOGLE_CALENDAR_ID está seteada Y existe un teacher
   // cuyo email coincide con el calendar id (= Gelfis), añadimos los

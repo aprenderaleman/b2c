@@ -153,6 +153,43 @@ export async function GET(req: Request) {
     };
   });
 
+  // Seguimientos de leads pendientes (migración 184): bloque propio de
+  // 15 min. Best-effort: si la tabla no existe aún, el calendario carga igual.
+  try {
+    const { data: segs } = await sb
+      .from("lead_seguimientos")
+      .select("id, scheduled_at, note, lead_id, leads!inner(name, whatsapp_normalized)")
+      .eq("teacher_id", teacherId)
+      .eq("status", "pendiente")
+      .gte("scheduled_at", start)
+      .lt("scheduled_at", end);
+    type SegRow = {
+      id: string; scheduled_at: string; note: string | null; lead_id: string;
+      leads: { name: string | null; whatsapp_normalized: string | null } |
+             Array<{ name: string | null; whatsapp_normalized: string | null }>;
+    };
+    for (const s of (segs ?? []) as unknown as SegRow[]) {
+      const l = Array.isArray(s.leads) ? s.leads[0] : s.leads;
+      events.push({
+        id:               `seg-${s.id}`,
+        title:            s.note ? `Seguimiento · ${s.note}` : "Seguimiento",
+        type:             "seguimiento",
+        status:           "scheduled",
+        scheduled_at:     s.scheduled_at,
+        duration_minutes: 15,
+        is_trial:         false,
+        is_recurring:     false,
+        parent_class_id:  null,
+        recurrence_pattern: null,
+        participants:     [],
+        lead:             { id: s.lead_id, name: l?.name ?? null, whatsapp: l?.whatsapp_normalized ?? null },
+      });
+    }
+    events.sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+  } catch (e) {
+    console.error("[teacher/calendar] seguimientos failed (non-fatal):", e instanceof Error ? e.message : e);
+  }
+
   const availability = await getTeacherAvailability(teacherId).catch(() => []);
 
   // Excepciones puntuales de la ventana (migración 137/138) para

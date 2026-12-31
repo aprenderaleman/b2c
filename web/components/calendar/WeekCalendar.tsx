@@ -319,6 +319,7 @@ export function WeekCalendar({ role }: { role: "teacher" | "closer" }) {
                       isPast          ? "bg-slate-200 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600"
                       : ev.is_trial   ? "bg-orange-100 dark:bg-orange-500/20 text-orange-900 dark:text-orange-200 border-orange-400"
                       : ev.type === "sesion" ? "bg-violet-100 dark:bg-violet-500/20 text-violet-900 dark:text-violet-200 border-violet-400"
+                      : ev.type === "seguimiento" ? "bg-teal-100 dark:bg-teal-500/20 text-teal-900 dark:text-teal-200 border-teal-500"
                       : "bg-blue-100 dark:bg-blue-500/20 text-blue-900 dark:text-blue-200 border-blue-400";
                     const who = ev.lead?.name ?? ev.participants.map(p => p.name.split(/\s+/)[0]).join(", ");
                     return (
@@ -330,7 +331,7 @@ export function WeekCalendar({ role }: { role: "teacher" | "closer" }) {
                         style={{ top, height: Math.max(height, 22) }}
                         title={ev.title}
                       >
-                        <span className="font-semibold">{berlinTimeStr(ev.scheduled_at)}</span>
+                        <span className="font-semibold">{ev.type === "seguimiento" ? "📞 " : ""}{berlinTimeStr(ev.scheduled_at)}</span>
                         {ev.is_recurring && <span aria-label="recurrente" title="Serie recurrente"> ↻</span>}
                         {ev.status === "live" && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse align-middle" />}
                         <br />
@@ -548,7 +549,8 @@ function EventModal({
   const [dur, setDur]         = useState(ev.duration_minutes);
   const [scope, setScope]     = useState<"this" | "series">("this");
 
-  const canEdit = role === "teacher" && ev.status === "scheduled";
+  const isSeguimiento = ev.type === "seguimiento";
+  const canEdit = role === "teacher" && ev.status === "scheduled" && !isSeguimiento;
   const when = new Date(ev.scheduled_at).toLocaleString("es-ES", {
     weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
     timeZone: "Europe/Berlin",
@@ -599,6 +601,7 @@ function EventModal({
             <h2 className="text-base font-bold text-slate-900 dark:text-white">{ev.title}</h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 capitalize">
               {when} (Berlín) · {ev.duration_minutes} min
+              {isSeguimiento && " · seguimiento de lead"}
               {ev.is_recurring && " · serie recurrente ↻"}
               {ev.is_trial && " · clase de prueba"}
             </p>
@@ -629,7 +632,14 @@ function EventModal({
             </div>
           )}
 
-          {mode === "view" && (
+          {mode === "view" && isSeguimiento && (
+            <div className="flex flex-wrap gap-2">
+              {ev.lead && <a href={`/profesor/leads/${ev.lead.id}`} className="btn-secondary text-xs">Ver lead</a>}
+              <a href="/profesor/clasedeprueba" className="btn-secondary text-xs">📞 Marcar resultado</a>
+            </div>
+          )}
+
+          {mode === "view" && !isSeguimiento && (
             <div className="flex flex-wrap gap-2">
               <a href={`/aula/${ev.id}`} className="btn-secondary text-xs">Entrar al aula</a>
               {role === "teacher" && !ev.is_trial && (

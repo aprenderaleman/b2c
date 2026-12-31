@@ -419,3 +419,47 @@ html:not(.dark) .app-canvas main h1 {
 @media (prefers-reduced-motion: reduce) {
   .ny-stars, .ny-shimmer { animation: none; }
 }
+
+/* ── Popup de agradecimiento Año Nuevo 2027 (components/seasonal/NewYearThanksModal.tsx) ── */
+.ny-modal {
+  background:
+    radial-gradient(120% 70% at 100% 0%, rgba(184, 134, 43, 0.35) 0%, transparent 55%),
+    radial-gradient(90% 60% at 0% 100%, rgba(107, 62, 18, 0.35) 0%, transparent 60%),
+    linear-gradient(165deg, #0E1B2E 0%, #16264A 55%, #1B2340 100%);
+  border: 1px solid rgba(245, 196, 81, 0.35);
+}
+.ny-year {
+  font-family: var(--font-display), Georgia, serif;
+  font-weight: 700;
+  font-size: clamp(3.5rem, 14vw, 5.25rem);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
+  background: linear-gradient(100deg, #B8862B 0%, #FFE08A 35%, #F5C451 55%, #FFF4CF 70%, #B8862B 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ny-shimmer 5s linear infinite;
+}
+.ny-sparkles {
+  background-image:
+    radial-gradient(2px 2px at 18% 40%, #FFE08A 50%, transparent 51%),
+    radial-gradient(2.5px 2.5px at 72% 22%, #F5C451 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 86% 58%, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 55% 70%, #FFE08A 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 35% 15%, #fff 50%, transparent 51%);
+  animation: ny-twinkle 1.9s ease-in-out infinite alternate-reverse;
+}
+.ny-cta {
+  background: linear-gradient(180deg, #FFE08A 0%, #F5C451 100%);
+  color: #14213A;
+  box-shadow: 0 6px 20px -6px rgba(245, 196, 81, 0.6);
+}
+.ny-cta:hover:not(:disabled) { filter: brightness(1.05); }
+.ny-cta:focus-visible { outline: 2px solid #FFE08A; outline-offset: 2px; }
+.ny-fade-in { animation: ny-fade-in .45s ease-out both; }
+@keyframes ny-fade-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.ny-rec-dot { animation: ny-twinkle .8s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) {
+  .ny-year, .ny-sparkles, .ny-fade-in, .ny-rec-dot { animation: none; }
+}

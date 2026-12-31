@@ -5,6 +5,7 @@ import { NotificationsBell } from "@/components/NotificationsBell";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Logo } from "@/components/Logo";
 import { NewYearBadge, NewYearBanner, NewYearFireworks } from "@/components/seasonal/NewYear2027";
+import { NewYearThanksLoader } from "@/components/seasonal/NewYearThanksModal";
 import { SidebarDesktop } from "./SidebarDesktop";
 import { BottomNavMobile } from "./BottomNavMobile";
 import { ImpersonatePicker } from "./ImpersonatePicker";
@@ -107,6 +108,7 @@ export function AppShell({
 
       <ImpersonatePicker open={pickerOpen} onClose={() => setPickerOpen(false)} />
       <NewYearFireworks />
+      {role === "student" && !impersonated && <NewYearThanksLoader />}
     </div>
   );
 }

@@ -12,8 +12,11 @@ export function TrialHubShell({
   studentMap,
   isAdmin = false,
   canDelete = false,
+  seguimientos = {},
 }: {
   upcoming: TrialClassRow[];
+  /** leadId → fecha del seguimiento pendiente (lib/seguimientos.ts). */
+  seguimientos?: Record<string, string>;
   past: TrialClassRow[];
   studentMap: Record<string, string>;
   isAdmin?: boolean;
@@ -109,6 +112,7 @@ export function TrialHubShell({
             studentMap={studentMap}
             isAdmin={isAdmin}
             canDelete={canDelete}
+            seguimientos={seguimientos}
           />
         </>
       )}

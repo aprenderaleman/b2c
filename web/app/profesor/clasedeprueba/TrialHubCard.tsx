@@ -17,6 +17,7 @@ import { PaymentLinkModal } from "./PaymentLinkModal";
 import { ScheduleClassModal } from "./ScheduleClassModal";
 import { PresentationLinks } from "./PresentationLinks";
 import { TRIAL_SCRIPT_DOC_URL } from "@/lib/teacher-onboarding";
+import { AgendarSeguimientoButton } from "@/components/seguimientos/AgendarSeguimientoButton";
 
 export function TrialHubCard({
   row,
@@ -25,8 +26,11 @@ export function TrialHubCard({
   studentId,
   isAdmin = false,
   canDelete = false,
+  seguimientoAt = null,
 }: {
   row: TrialClassRow;
+  /** Fecha del seguimiento pendiente con este lead, si lo hay. */
+  seguimientoAt?: string | null;
   expanded: boolean;
   onToggle: () => void;
   studentId: string | null;
@@ -274,6 +278,24 @@ export function TrialHubCard({
           </div>
         </div>
 
+        {/* ── Seguimiento (Gelfis 2026-12-31): asistió y aún no se inscribe ── */}
+        {attended && !isConverted && row.leadId && (seguimientoAt || recentTrial(row.scheduledAt)) && (
+          <div className="border-t border-teal-200 dark:border-teal-500/30 bg-teal-50/70 dark:bg-teal-500/10 px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            {seguimientoAt ? (
+              <span className="text-xs font-medium text-teal-900 dark:text-teal-100">
+                📞 Seguimiento agendado: {new Date(seguimientoAt).toLocaleString("es-ES", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" })}
+              </span>
+            ) : (
+              <>
+                <span className="text-xs font-medium text-teal-900 dark:text-teal-100">
+                  Aún no se inscribe. Agenda el seguimiento para no perderlo.
+                </span>
+                <AgendarSeguimientoButton leadId={row.leadId} leadName={row.leadName ?? "Lead"} />
+              </>
+            )}
+          </div>
+        )}
+
         {/* ── Expanded panel ── */}
         {expanded && (
           <div className="border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 p-4 sm:p-5 space-y-5">
@@ -367,6 +389,10 @@ export function TrialHubCard({
                   >
                     ✓ Asistio
                   </button>
+
+                  {row.leadId && !isConverted && (
+                    <AgendarSeguimientoButton leadId={row.leadId} leadName={row.leadName ?? "Lead"} />
+                  )}
 
                   <button
                     type="button"
@@ -746,4 +772,9 @@ function CopyLinkButton({ url }: { url: string }) {
       {copied ? "✅ ¡Copiado!" : "📋 Copiar enlace"}
     </button>
   );
+}
+
+/** La sugerencia de seguimiento solo sale en pruebas de los últimos 14 días. */
+function recentTrial(iso: string): boolean {
+  return Date.now() - new Date(iso).getTime() < 14 * 24 * 3_600_000;
 }

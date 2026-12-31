@@ -32,6 +32,10 @@ export type NotificationType =
   // Recompensa del sistema de referidos: el amigo del estudiante se
   // inscribió y las +3 clases de regalo ya están en su cuenta.
   | "referral_reward"
+  // Seguimientos de leads agendados por profes/admin (lib/seguimientos.ts).
+  | "lead_followup_reminder"
+  | "lead_followup_overdue"
+  | "lead_followup_morning"
   | "generic";
 
 export type NotificationRow = {

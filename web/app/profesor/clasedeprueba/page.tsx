@@ -3,6 +3,8 @@ import { getTeacherByUserId } from "@/lib/academy";
 import { listTrialClasses, partitionByTime } from "@/lib/trial-classes";
 import { supabaseAdmin } from "@/lib/supabase";
 import { TrialHubShell } from "./TrialHubShell";
+import { listSeguimientosPendientes } from "@/lib/seguimientos";
+import { SeguimientosPendientes } from "@/components/seguimientos/SeguimientosPendientes";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Clases de prueba · Profesor" };
@@ -50,6 +52,10 @@ export default async function TeacherTrialClassesPage() {
     }
   }
 
+  const seguimientos = await listSeguimientosPendientes(teacher.user_id);
+  const seguimientoMap: Record<string, string> = {};
+  for (const s of seguimientos) seguimientoMap[s.leadId] ??= s.scheduledAt;
+
   return (
     <main className="space-y-5">
       <header>
@@ -58,10 +64,13 @@ export default async function TeacherTrialClassesPage() {
         </h1>
       </header>
 
+      <SeguimientosPendientes rows={seguimientos} />
+
       <TrialHubShell
         upcoming={upcoming}
         past={past}
         studentMap={studentMap}
+        seguimientos={seguimientoMap}
       />
     </main>
   );

@@ -19,6 +19,7 @@ import { useRouter } from "next/navigation";
 import { PaymentLinkModal } from "@/app/profesor/clasedeprueba/PaymentLinkModal";
 import { ConfirmPaymentModal } from "@/components/teacher/ConfirmPaymentModal";
 import { RescheduleTrialModal } from "@/components/teacher/RescheduleTrialModal";
+import { SeguimientoModal } from "@/components/seguimientos/SeguimientoModal";
 
 type Props = {
   leadId: string;
@@ -37,6 +38,7 @@ export function TeacherLeadActions({
   const [enlaceOpen, setEnlaceOpen] = useState(false);
   const [confirmPagoOpen, setConfirmPagoOpen] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [seguimientoOpen, setSeguimientoOpen] = useState(false);
 
   const BUTTONS = [
     {
@@ -59,6 +61,13 @@ export function TeacherLeadActions({
       label: "Confirmar pago",
       description: "Crear estudiante y accesos",
       onClick: () => setConfirmPagoOpen(true),
+    },
+    {
+      key: "seguimiento",
+      icon: "📞",
+      label: "Agendar seguimiento",
+      description: "En tu calendario, con recordatorio",
+      onClick: () => setSeguimientoOpen(true),
     },
     {
       key: "pagina_web",
@@ -105,6 +114,15 @@ export function TeacherLeadActions({
           leadName={leadName}
           onClose={() => setRescheduleOpen(false)}
           onDone={() => { setRescheduleOpen(false); alert("💬 Clase reagendada. El lead recibió su mensaje con el enlace."); router.refresh(); }}
+        />
+      )}
+
+      {seguimientoOpen && (
+        <SeguimientoModal
+          leadId={leadId}
+          leadName={leadName}
+          onClose={() => setSeguimientoOpen(false)}
+          onSaved={() => { setSeguimientoOpen(false); alert("📞 Seguimiento agendado. Lo verás en tu calendario y en Clases de prueba."); router.refresh(); }}
         />
       )}
 
