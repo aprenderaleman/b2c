@@ -16,9 +16,35 @@ export type TrialReconfirmAskVars = {
   deadline:      string;   // "martes, 1 de diciembre, 21:30 (Berlín)"
   confirmUrl:    string;
   rescheduleUrl: string;
+  /** Ya había confirmado: sin plazo ni aviso de liberación (Gelfis 2027-01-02). */
+  soft?:         boolean;
 };
 
 export function renderTrialReconfirmAsk(v: TrialReconfirmAskVars): RenderedEmail {
+  if (v.soft) {
+    const subject = `${v.leadName}, tu clase de prueba es en dos días`;
+    const body = `
+    ${h2(`¡Hola, ${escapeHtml(v.leadName)}! 👋`)}
+    ${p(`Tu <strong>clase de prueba de alemán</strong> es el <strong>${escapeHtml(v.startDate)}</strong>.`)}
+    ${p(`¿Sigue en pie para ti? Confírmalo con un clic y tu profe te estará esperando:`)}
+    ${bigButton(v.confirmUrl, "✅ SÍ, ASISTIRÉ", "confirm")}
+    ${p(`¿Ya no te viene bien esa hora? <a href="${v.rescheduleUrl}">Cámbiala aquí</a>.`)}
+    ${p(`<em style="color:#64748b;">— Stiv · Aprender-Aleman.de</em>`)}
+  `;
+    const text = [
+      `¡Hola, ${v.leadName}! 👋`, ``,
+      `Tu clase de prueba de alemán es el ${v.startDate}.`, ``,
+      `¿Sigue en pie para ti? Confírmalo aquí y tu profe te estará esperando:`,
+      `✅ ${v.confirmUrl}`, ``,
+      `¿Ya no te viene bien esa hora? Cámbiala aquí: ${v.rescheduleUrl}`, ``,
+      `— Stiv · Aprender-Aleman.de`,
+    ].join("\n");
+    return {
+      subject,
+      html: renderEnvelope(body, "Recibes este correo porque tienes una clase de prueba agendada con nosotros."),
+      text,
+    };
+  }
   const subject = `${v.leadName}, ¿sigues contando con tu clase de prueba?`;
   const body = `
     ${h2(`¡Hola, ${escapeHtml(v.leadName)}! 👋`)}

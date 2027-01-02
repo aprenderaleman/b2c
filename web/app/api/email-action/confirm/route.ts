@@ -28,7 +28,7 @@ export async function GET(req: Request) {
   const sb = supabaseAdmin();
   const { data: cls } = await sb
     .from("classes")
-    .select("id, lead_id, scheduled_at, status, short_code, is_trial")
+    .select("id, lead_id, scheduled_at, status, short_code, is_trial, notes_admin")
     .eq("id", payload.class_id)
     .maybeSingle();
   if (!cls) return htmlError("No encontramos tu clase. Es posible que haya sido cancelada.");
@@ -50,6 +50,22 @@ export async function GET(req: Request) {
       content: "✅ Lead confirmó asistencia con un clic desde el email",
       metadata: { class_id: cls.id, channel: "email_button" },
     });
+  }
+
+  // Reconfirmación (Gelfis 2027-01-02): si ya había confirmado y el clic
+  // llega tras el aviso de 48 h, lo dejamos anotado una sola vez para
+  // poder medir quién reconfirma.
+  if (alreadyConfirmed && String((cls as { notes_admin?: string | null }).notes_admin ?? "").includes("[trial_reconfirm_asked]")) {
+    const { data: prev } = await sb.from("lead_timeline").select("id")
+      .eq("lead_id", cls.lead_id).eq("metadata->>kind", "trial_reconfirmed")
+      .eq("metadata->>class_id", cls.id).limit(1);
+    if ((prev ?? []).length === 0) {
+      await sb.from("lead_timeline").insert({
+        lead_id: cls.lead_id, type: "status_change", author: "lead",
+        content: "✅ Lead reconfirmó su asistencia desde el correo de 48 h",
+        metadata: { class_id: cls.id, kind: "trial_reconfirmed", channel: "email_button" },
+      });
+    }
   }
 
   const when = cls.scheduled_at
