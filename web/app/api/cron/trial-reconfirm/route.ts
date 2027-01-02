@@ -88,29 +88,29 @@ function berlin(iso: string | number): string {
   }) + " (Berlín)";
 }
 
-/** WhatsApp del ASK — solo a quien NO ha confirmado. Copy aprobado por Gelfis. */
+/** WhatsApp del ASK — solo a quien NO ha confirmado. Copy de Gelfis (2027-01-02). */
 function buildAskWa(a: { first: string; startDate: string; deadline: string; confirmUrl: string | null }): string {
   return [
-    `Hola ${a.first} 👋 Soy Stiv, de Aprender-Aleman.de.`,
+    `Hola ${a.first} 👋 Soy Stiv, de la academia Aprender-Aleman.de.`,
     ``,
     `Tu clase de prueba de alemán es el ${a.startDate}.`,
     ``,
     a.confirmUrl
-      ? `¿Me confirmas que vas a poder conectarte? Hazlo aquí con un toque:\n👉 ${a.confirmUrl}`
-      : `¿Me confirmas por aquí que vas a poder conectarte? 🙌`,
+      ? `¿Me confirmas por favor que vas a poder conectarte? Hazlo aquí con un toque:\n👉 ${a.confirmUrl}`
+      : `¿Me confirmas por favor por aquí que vas a poder conectarte?`,
     ``,
-    `Si no recibo tu confirmación antes del ${a.deadline}, le daré tu lugar a otra persona.`,
+    `Si no recibimos tu confirmación antes del ${a.deadline}, tendremos que darle tu lugar a otra persona. Avísame si no podrás asistir y reagendamos para otro momento sin problema 😊.`,
   ].join("\n");
 }
 
-/** WhatsApp al liberar la plaza: motivo + enlace para reservar otra. */
+/** WhatsApp al liberar la plaza: motivo + enlace. Copy de Gelfis (2027-01-02). */
 function buildReleasedWa(a: { first: string; startDate: string; bookUrl: string }): string {
   return [
     `Hola ${a.first} 👋`,
     ``,
-    `Como no recibí tu confirmación, liberé tu clase de prueba del ${a.startDate} para otra persona.`,
+    `Como no recibimos tu confirmación, liberamos tu clase de prueba del ${a.startDate} para otra persona.`,
     ``,
-    `Si todavía quieres aprender alemán, puedes reservar otra clase gratis aquí:`,
+    `Si mantienes el interés en aprender alemán, puedes reservar otra clase de prueba gratis aquí:`,
     `👉 ${a.bookUrl}`,
   ].join("\n");
 }
@@ -137,7 +137,7 @@ async function run(req: Request) {
     lead:leads!inner(id, name, email, whatsapp_normalized, status, trial_confirmed_at, ai_paused_until, reschedule_state)
   `;
 
-  const result = { asked: [] as string[], released: [] as string[], held: [] as string[], skipped: 0, dryRun, wa: false };
+  const result = { asked: [] as string[], released: [] as string[], held: [] as string[], skipped: 0, dryRun, wa: false, copy: "2027-01-02b" };
 
   // WhatsApp apagado por defecto: se enciende con system_config.trial_reconfirm_wa = "on".
   const { data: waCfg } = await sb.from("system_config").select("value").eq("key", "trial_reconfirm_wa").maybeSingle();
